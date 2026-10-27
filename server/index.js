@@ -1853,4 +1853,4 @@ const PORT = process.env.PORT || 3001
 server.listen(PORT, () => console.log(`Сервер запущено на порту ${PORT}`))
 
 // Для автотестів: доступ до стану кімнат (у грі не використовується)
-module.exports = { rooms }
+module.exports = { rooms, server, io }
