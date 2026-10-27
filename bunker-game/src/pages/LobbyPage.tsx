@@ -1,0 +1,222 @@
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useGameStore } from '../store/gameStore'
+import socket from '../lib/socket'
+import type { Player } from '../types'
+
+const FREE_MAX = 6
+
+type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string }
+
+export default function LobbyPage() {
+    const navigate = useNavigate()
+    const roomCode = useGameStore(s => s.roomCode)
+    const isHostStore = useGameStore(s => s.isHost)
+    const myId = useGameStore(s => s.myId)
+
+    const [players, setPlayers] = useState<Record<string, Player>>({})
+    // Ліміти кімнати визначає сервер (за VIP того, хто її створив)
+    const [roomIsVip, setRoomIsVip] = useState(false)
+    const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
+    const [errorMsg, setErrorMsg] = useState('')
+    const [disconnected, setDisconnected] = useState(false)
+
+    useEffect(() => {
+        const store = useGameStore.getState()
+        if (!store.playerName || (!store.roomCode && !store.isHost)) {
+            navigate('/home')
+            return
+        }
+
+        // При кожному (пере)підключенні: створюємо кімнату або повертаємось у свою
+        const handleConnect = () => {
+            setDisconnected(false)
+            const { roomCode: code, playerName: name, isHost } = useGameStore.getState()
+            if (code) {
+                socket.emit('JOIN_ROOM', { roomCode: code, playerName: name })
+            } else if (isHost) {
+                socket.emit('CREATE_ROOM', { playerName: name })
+            }
+        }
+
+        socket.on('connect', handleConnect)
+        socket.on('disconnect', () => setDisconnected(true))
+        socket.on('connect_error', () => setErrorMsg('Не вдалося підключитися до сервера'))
+        if (socket.connected) handleConnect()
+        else socket.connect()
+
+        // Сервер створив кімнату і дав їй код — запамʼятовуємо (переживе оновлення сторінки)
+        socket.on('ROOM_CREATED', ({ roomCode: code }: { roomCode: string }) => {
+            const s = useGameStore.getState()
+            s.setRoomCode(code)
+            s.setIsHost(false) // далі — звичайне повернення в кімнату через JOIN_ROOM
+        })
+
+        socket.on('ROOM_INFO', (info: RoomInfo) => {
+            setRoomIsVip(info.isVip)
+            // Гра вже йде (наприклад, оновили сторінку лобі) — одразу в гру
+            if (info.phase !== 'lobby') navigate('/game')
+        })
+
+        // Сервер надіслав оновлений список гравців
+        socket.on('PLAYERS_UPDATE', (updatedPlayers: Record<string, Player>) => {
+            setPlayers(updatedPlayers)
+        })
+
+        // Помилка при приєднанні
+        socket.on('JOIN_ERROR', ({ message }: { message: string }) => {
+            useGameStore.getState().setRoomCode('')
+            alert(message)
+            navigate('/home')
+        })
+
+        socket.on('ACTION_ERROR', ({ message }: { message: string }) => {
+            setErrorMsg(message)
+        })
+
+        // Хост почав гру — всі переходять на /game
+        socket.on('START_GAME', ({ disaster }: { disaster: string }) => {
+            useGameStore.getState().setDisaster(disaster)
+            navigate('/game')
+        })
+
+        // Відключаємось тільки якщо йдемо на головну, не на гру
+        return () => {
+            socket.off('connect', handleConnect)
+            socket.off('disconnect')
+            socket.off('connect_error')
+            socket.off('ROOM_CREATED')
+            socket.off('ROOM_INFO')
+            socket.off('PLAYERS_UPDATE')
+            socket.off('JOIN_ERROR')
+            socket.off('ACTION_ERROR')
+            socket.off('START_GAME')
+        }
+    }, [navigate])
+
+    function leaveRoom() {
+        socket.emit('LEAVE_ROOM', { roomCode })
+        useGameStore.getState().setRoomCode('')
+        navigate('/home')
+    }
+
+    const playerList = Object.values(players)
+    const amHost = myId ? (players[myId]?.isHost ?? false) : isHostStore
+    const maxSlots = roomIsVip ? Math.max(8, playerList.length + 2) : FREE_MAX
+    const slots = Math.max(maxSlots, playerList.length)
+    const limitLabel = roomIsVip ? '∞' : FREE_MAX
+
+    return (
+        <div className="screen" style={{ justifyContent: 'flex-start', padding: '20px 16px' }}>
+
+            <div className="lobby-header">
+                <div>
+                    <div style={{ fontFamily: 'var(--font-title)', fontSize: '28px', color: 'var(--accent)' }}>БУНКЕР</div>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginTop: '4px' }}>
+                        Код: <span style={{ color: 'var(--accent)', fontSize: '24px', fontWeight: 600, letterSpacing: '0.2em' }}>{roomCode || '...'}</span>
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '4px' }}>Покажи цей код іншим гравцям</div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)' }}>
+                        Гравців: {playerList.length} / {limitLabel}
+                    </div>
+                    {amHost ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' }}>
+                            {/* Тоглер здібностей — тільки для преміум хоста */}
+                            {roomIsVip ? (
+                                <label
+                                    onClick={() => setAbilitiesEnabled(v => !v)}
+                                    style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', userSelect: 'none', fontFamily: 'var(--font-mono)', fontSize: '13px', color: abilitiesEnabled ? 'var(--accent)' : 'var(--text2)' }}
+                                >
+                                    <span style={{
+                                        display: 'inline-flex', alignItems: 'center',
+                                        width: '44px', height: '24px', borderRadius: '12px', flexShrink: 0, position: 'relative',
+                                        background: abilitiesEnabled ? 'var(--accent)' : 'var(--border2)',
+                                        border: `2px solid ${abilitiesEnabled ? 'var(--accent)' : 'var(--text3)'}`,
+                                        transition: 'background 0.2s, border-color 0.2s',
+                                    }}>
+                                        <span style={{
+                                            position: 'absolute', width: '16px', height: '16px', borderRadius: '50%',
+                                            background: abilitiesEnabled ? '#000' : 'var(--text2)',
+                                            left: abilitiesEnabled ? '22px' : '2px',
+                                            transition: 'left 0.2s',
+                                        }} />
+                                    </span>
+                                    ★ Режим здібностей
+                                </label>
+                            ) : (
+                                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: '4px', padding: '4px 10px' }}>
+                                    ★ Режим здібностей — тільки преміум
+                                </div>
+                            )}
+                            <button
+                                className="btn sm"
+                                disabled={playerList.length < 4}
+                                onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false })}
+                                title={playerList.length < 4 ? 'Потрібно мінімум 4 гравці' : ''}
+                            >
+                                Почати гру
+                            </button>
+                        </div>
+                    ) : (
+                        <div style={{ fontSize: '11px', color: 'var(--text3)' }}>Чекаємо поки хост почне...</div>
+                    )}
+                </div>
+            </div>
+
+            <div className="players-grid">
+                {Array.from({ length: slots }).map((_, i) => {
+                    const p = playerList[i]
+                    if (p) {
+                        return (
+                            <div key={p.id} className="player-slot filled">
+                                <div className="slot-num">{i + 1}</div>
+                                <div className="slot-name">
+                                    {p.name}{p.isHost ? ' 👑' : ''}{p.connected === false ? ' (відключився)' : ''}
+                                </div>
+                                {p.id === myId && (
+                                    <div className="slot-you">← ВИ</div>
+                                )}
+                            </div>
+                        )
+                    }
+                    return (
+                        <div key={i} className="player-slot">
+                            <div className="slot-num" style={{ color: 'var(--text3)' }}>{i + 1}</div>
+                            <div className="slot-name" style={{ color: 'var(--text3)', fontSize: '11px' }}>Вільне місце</div>
+                        </div>
+                    )
+                })}
+            </div>
+
+            <div style={{ marginTop: '16px', textAlign: 'center', fontSize: '13px', color: 'var(--text2)', fontFamily: 'var(--font-mono)' }}>
+                Мінімум 4 гравці для початку
+            </div>
+
+            {(errorMsg || disconnected) && (
+                <div style={{ marginTop: '10px', textAlign: 'center', fontSize: '12px', color: 'var(--red2)', fontFamily: 'var(--font-mono)' }}>
+                    {disconnected ? 'Звʼязок із сервером втрачено — перепідключаємось...' : errorMsg}
+                </div>
+            )}
+
+            <div style={{ marginTop: '10px', textAlign: 'center' }}>
+                {roomIsVip ? (
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '4px 10px' }}>
+                        ★ ПРЕМІУМ КІМНАТА — необмежена кількість гравців
+                    </span>
+                ) : (
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: '4px', padding: '4px 10px' }}>
+                        Безкоштовна кімната — до {FREE_MAX} гравців
+                    </span>
+                )}
+            </div>
+
+            <div style={{ marginTop: '12px', textAlign: 'center' }}>
+                <button className="btn sm grey" onClick={leaveRoom}>← Вийти</button>
+            </div>
+
+        </div>
+    )
+}

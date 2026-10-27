@@ -1,0 +1,231 @@
+import { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import supabase from '../lib/supabase'
+import { createCheckoutSession, getVipStatus } from '../lib/api'
+import 'bootstrap-icons/font/bootstrap-icons.css'
+import { useGameStore } from '../store/gameStore'
+
+const MAX_NAME_LENGTH = 20
+
+export default function HomePage() {
+    const [email, setEmail] = useState('')
+    const [isVip, setIsVip] = useState(false)
+    const [playerName, setLocalName] = useState('')
+    const navigate = useNavigate()
+    const [searchParams] = useSearchParams()
+    const { setPlayerName, setRoomCode, setIsHost } = useGameStore()
+    const [errorMsg, setErrorMsg] = useState('')
+    const [showJoin, setShowJoin] = useState(false)
+    const [joinCode, setJoinCode] = useState('')
+    // Статус оплати беремо прямо з URL (?payment=success|cancel)
+    const paymentParam = searchParams.get('payment')
+    const paymentStatus = paymentParam === 'success' || paymentParam === 'cancel' ? paymentParam : null
+    const [buyLoading, setBuyLoading] = useState(false)
+
+    useEffect(() => {
+        supabase.auth.getSession().then(({ data }) => {
+            if (!data.session) {
+                navigate('/')
+                return
+            }
+            const userEmail = data.session.user.email ?? ''
+            setEmail(userEmail)
+            getVipStatus().then(setIsVip)
+        })
+    }, [navigate])
+
+    // Після оплати Stripe повідомляє сервер не миттєво — перевіряємо статус кожні 3 с до хвилини
+    useEffect(() => {
+        if (paymentStatus !== 'success' || isVip) return
+        let attempts = 0
+        const timer = setInterval(() => {
+            attempts++
+            getVipStatus().then(vip => {
+                if (vip) setIsVip(true)
+            })
+            if (attempts >= 20) clearInterval(timer)
+        }, 3000)
+        return () => clearInterval(timer)
+    }, [paymentStatus, isVip])
+
+    async function handleBuyPremium() {
+        if (!email) return
+        setBuyLoading(true)
+        try {
+            const url = await createCheckoutSession()
+            window.location.href = url
+        } catch {
+            setErrorMsg('Помилка при відкритті оплати. Спробуй ще раз.')
+            setBuyLoading(false)
+        }
+    }
+
+
+
+
+
+    return (
+        <div className="screen" style={{ position: 'relative', overflow: 'hidden' }}>
+            <div aria-hidden="true" style={{
+                position: 'absolute', inset: 0,
+                pointerEvents: 'none', zIndex: 0, overflow: 'hidden'
+            }}>
+                <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.10 }}
+                    viewBox="0 0 400 700" preserveAspectRatio="xMidYMid slice">
+                    <line x1="200" y1="350" x2="200" y2="20" stroke="#c8a84b" strokeWidth="1.6" />
+                    <line x1="200" y1="350" x2="370" y2="115" stroke="#c8a84b" strokeWidth="1.6" />
+                    <line x1="200" y1="350" x2="390" y2="330" stroke="#c8a84b" strokeWidth="1.6" />
+                    <line x1="200" y1="350" x2="340" y2="560" stroke="#c8a84b" strokeWidth="1.6" />
+                    <line x1="200" y1="350" x2="200" y2="680" stroke="#c8a84b" strokeWidth="1.6" />
+                    <line x1="200" y1="350" x2="10" y2="560" stroke="#c8a84b" strokeWidth="1.6" />
+                    <line x1="200" y1="350" x2="10" y2="330" stroke="#c8a84b" strokeWidth="1.6" />
+                    <line x1="200" y1="350" x2="30" y2="115" stroke="#c8a84b" strokeWidth="1.6" />
+                    <ellipse cx="200" cy="350" rx="60" ry="60" fill="none" stroke="#c8a84b" strokeWidth="1.5" />
+                    <ellipse cx="200" cy="350" rx="120" ry="120" fill="none" stroke="#c8a84b" strokeWidth="1.5" />
+                    <ellipse cx="200" cy="350" rx="180" ry="180" fill="none" stroke="#c8a84b" strokeWidth="1.5" />
+                </svg>
+            </div>
+
+            <div style={{ position: 'relative', zIndex: 1, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <div className="logo-block">
+                    <h1 className="logo">БУНКЕР</h1>
+                    <p className="subtitle">гра на виживання</p>
+                </div>
+                <div className="card">
+                    <div className="home_card_top">
+                        <div className='email_profil'> {email}</div>
+                        <input type="button" value="ВИЙТИ" onClick={() => {
+                            supabase.auth.signOut().then(() => navigate('/'))
+                        }} />
+                    </div>
+
+                    {paymentStatus === 'success' && (
+                        <div style={{ background: 'rgba(200,168,75,0.12)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 14px', marginBottom: '12px', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)' }}>
+                            {isVip
+                                ? '★ Оплата успішна! Преміум активовано.'
+                                : '★ Оплата успішна! Активуємо преміум — це займе до хвилини...'}
+                        </div>
+                    )}
+                    {paymentStatus === 'cancel' && (
+                        <div style={{ background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: '4px', padding: '10px 14px', marginBottom: '12px', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)' }}>
+                            Оплату скасовано.
+                        </div>
+                    )}
+
+                    {isVip ? (
+                        <div style={{ background: 'rgba(200,168,75,0.07)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 14px', marginBottom: '16px', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)' }}>
+                            🟡 ПРЕМІУМ активний — необмежена кімната, режим здібностей
+                        </div>
+                    ) : (
+                        <div style={{ background: 'var(--surface2)', border: '1px solid var(--border2)', borderRadius: '4px', padding: '10px 14px', marginBottom: '16px' }}>
+                            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text2)', marginBottom: '10px' }}>
+                                🔒 Безкоштовна версія: до 6 гравців · без режиму здібностей
+                            </div>
+                            <button
+                                onClick={handleBuyPremium}
+                                disabled={buyLoading}
+                                style={{
+                                    width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid var(--accent)',
+                                    background: 'rgba(200,168,75,0.1)', color: 'var(--accent)',
+                                    fontFamily: 'var(--font-mono)', fontSize: '12px', cursor: buyLoading ? 'wait' : 'pointer',
+                                    letterSpacing: '0.05em',
+                                }}
+                            >
+                                {buyLoading ? 'Завантаження...' : '★ Купити Преміум'}
+                            </button>
+                        </div>
+                    )}
+
+
+                    <div className="home_card_bottom">
+                        <input
+                            type="text"
+                            value={playerName}
+                            className='playName'
+                            maxLength={MAX_NAME_LENGTH}
+                            onChange={e => setLocalName(e.target.value)}
+                            placeholder="Введіть своє ім'я"
+                        />
+                        {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
+
+                        {!showJoin ? (
+                            <input type="button" value="ПРИЄДНАТИСЬ" className='join' onClick={() => {
+                                if (playerName.trim() === '') {
+                                    setErrorMsg('Введіть ім\'я!')
+                                    return
+                                }
+                                setShowJoin(true)
+                            }} />
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
+                                <input
+                                    type="text"
+                                    placeholder="Код кімнати"
+                                    className="playName"
+                                    value={joinCode}
+                                    style={{ textAlign: "center" }}
+                                    onChange={e => setJoinCode(e.target.value.toUpperCase())}
+                                />
+                                <input
+                                    type="button"
+                                    value="УВІЙТИ"
+                                    className="join"
+                                    onClick={() => {
+                                        const code = joinCode.trim()
+                                        if (code === '') {
+                                            setErrorMsg('Введіть код кімнати!')
+                                            return
+                                        }
+                                        if (!/^[A-Z0-9]{3,8}$/.test(code)) {
+                                            setErrorMsg('Некоректний код кімнати')
+                                            return
+                                        }
+
+                                        // Чи існує кімната, перевіряє сервер у лобі (JOIN_ERROR)
+                                        setPlayerName(playerName.trim())
+                                        setRoomCode(code)
+                                        setIsHost(false)
+                                        navigate('/lobby')
+                                    }}
+                                />
+                            </div>
+                        )}
+
+
+
+                        <input type="button" value="СТВОРИТИ КІМНАТУ" className='create_room' onClick={() => {
+                            if (playerName.trim() === '') {
+                                setErrorMsg('Введіть імʼя!')
+                                return
+                            }
+
+                            // Код кімнати згенерує сервер (ROOM_CREATED у лобі)
+                            setPlayerName(playerName.trim())
+                            setIsHost(true)
+                            setRoomCode('')
+                            navigate('/lobby')
+                        }} />
+
+                    </div>
+
+                    <div style={{
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '10px',
+                        color: 'var(--text3)',
+                        textDecoration: 'underline',
+                        textUnderlineOffset: '3px',
+                        textAlign: 'center'
+                    }}
+                    >
+                        <a className='telegram_support' href="https://t.me/stupnitska_yulia" target="_blank" style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text3)' }}>
+                            <i className="bi bi-telegram" style={{ marginRight: '4px' }}></i>
+                            Знайшов помилку? Напиши в Telegram
+                        </a>
+                    </div>
+
+
+                </div>
+            </div>
+        </div>
+    )
+}
