@@ -1,8 +1,20 @@
 import { createClient } from '@supabase/supabase-js'
 
+// Адреса і публічний (anon) ключ проєкту беруться з bunker-game/.env.local
+// (див. bunker-game/.env.example). Anon-ключ не секретний — він і так видно в браузері,
+// захищають дані правила RLS у Supabase
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+
+export const isSupabaseConfigured = !!SUPABASE_URL && !!SUPABASE_ANON_KEY
+
+if (!isSupabaseConfigured) {
+    console.error('Supabase не налаштовано: заповни VITE_SUPABASE_URL і VITE_SUPABASE_ANON_KEY у bunker-game/.env.local і перезапусти npm run dev')
+}
+
 const supabase = createClient(
-    'https://lufljovyarmzgqkomnnb.supabase.co',
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx1Zmxqb3Z5YXJtemdxa29tbm5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU5OTQxNjIsImV4cCI6MjA5MTU3MDE2Mn0.ko7yn7FNbJp6Y0JFtum4mEFpblhOwNG_335jDgEh760'
+    SUPABASE_URL || 'https://not-configured.supabase.co',
+    SUPABASE_ANON_KEY || 'not-configured',
 )
 
 export default supabase

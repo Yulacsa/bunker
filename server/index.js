@@ -1,13 +1,36 @@
-require('dotenv').config()
+const path = require('path')
+// .env поруч із цим файлом — працює, з якої б папки не запускали сервер
+require('dotenv').config({ path: path.join(__dirname, '.env') })
 const express = require('express')
 const http = require('http')
 const { Server } = require('socket.io')
 const cors = require('cors')
 const crypto = require('crypto')
 const fs = require('fs')
-const path = require('path')
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY)
 const { createClient } = require('@supabase/supabase-js')
+
+// ===== ПЕРЕВІРКА НАЛАШТУВАНЬ (.env) =====
+// Заглушки з шаблону (.env.example) або порожні значення вважаємо "не заповнено"
+const isUnset = (value) => !value || /ЗАМІНИТИ|xxxx|\.\.\.|your[-_]/i.test(value)
+
+if (isUnset(process.env.SUPABASE_URL) || isUnset(process.env.SUPABASE_SERVICE_ROLE_KEY)) {
+    console.error([
+        '',
+        '❌ Сервер не може стартувати: не заповнено Supabase у server/.env',
+        '   SUPABASE_URL              — Supabase → Project Settings → API → Project URL',
+        '   SUPABASE_SERVICE_ROLE_KEY — там само, ключ service_role (секретний!)',
+        '   Шаблон: server/.env.example',
+        '',
+    ].join('\n'))
+    process.exit(1)
+}
+
+// Оплата необовʼязкова: без ключів Stripe гра працює, лише купити преміум не вийде
+const stripeConfigured = !isUnset(process.env.STRIPE_SECRET_KEY) && !isUnset(process.env.STRIPE_PRICE_ID)
+const webhookConfigured = stripeConfigured && !isUnset(process.env.STRIPE_WEBHOOK_SECRET)
+const stripe = stripeConfigured ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null
+if (!stripeConfigured) console.warn('⚠ Stripe не налаштовано (STRIPE_SECRET_KEY / STRIPE_PRICE_ID) — покупка преміуму вимкнена')
+else if (!webhookConfigured) console.warn('⚠ STRIPE_WEBHOOK_SECRET не заповнено — після оплати преміум не активується автоматично')
 
 const supabaseAdmin = createClient(
     process.env.SUPABASE_URL,
@@ -97,6 +120,7 @@ app.use(cors({ origin: ALLOWED_ORIGINS }))
 
 // ===== STRIPE WEBHOOK (потрібен raw body — реєструємо ДО express.json) =====
 app.post('/api/webhook', express.raw({ type: 'application/json', limit: '1mb' }), async (req, res) => {
+    if (!webhookConfigured) return res.status(503).send('Stripe webhook not configured')
     const sig = req.headers['stripe-signature']
     let event
     try {
@@ -173,6 +197,7 @@ app.get('/api/me', rateLimit({ windowMs: 60 * 1000, max: 60 }), async (req, res)
 // ===== CREATE CHECKOUT SESSION =====
 // Email беремо тільки з перевіреного токена, а не з тіла запиту
 app.post('/api/create-checkout-session', rateLimit({ windowMs: 60 * 1000, max: 10 }), async (req, res) => {
+    if (!stripe) return res.status(503).json({ error: 'Оплата поки не налаштована' })
     const auth = req.headers.authorization || ''
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
 

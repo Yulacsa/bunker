@@ -1,4 +1,4 @@
-import supabase from '../lib/supabase'
+import supabase, { isSupabaseConfigured } from '../lib/supabase'
 import { useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import 'bootstrap-icons/font/bootstrap-icons.css'
@@ -232,6 +232,11 @@ export default function AuthPage() {
                 </div>
 
                 <div className="card">
+                    {!isSupabaseConfigured && (
+                        <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '12px', lineHeight: 1.5 }}>
+                            Вхід не налаштовано: заповни VITE_SUPABASE_URL і VITE_SUPABASE_ANON_KEY у bunker-game/.env.local і перезапусти npm run dev.
+                        </p>
+                    )}
                     <div className="auth-tabs">
                         <div
                             className={activeTab === 'login' ? 'auth-tab active' : 'auth-tab'}
