@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import supabase from '../lib/supabase'
+import PasswordInput from '../components/PasswordInput'
 
 const MIN_PASSWORD_LENGTH = 6
 
@@ -102,23 +103,11 @@ export default function ResetPasswordPage() {
                     <div>
                         <div className="field">
                             <label>Новий пароль (мін. {MIN_PASSWORD_LENGTH} символів)</label>
-                            <input
-                                type="password"
-                                autoComplete="new-password"
-                                placeholder="••••••••"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                            />
+                            <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" />
                         </div>
                         <div className="field">
                             <label>Повтори пароль</label>
-                            <input
-                                type="password"
-                                autoComplete="new-password"
-                                placeholder="••••••••"
-                                value={confirm}
-                                onChange={(e) => setConfirm(e.target.value)}
-                            />
+                            <PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" />
                         </div>
                         {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
                         <button className="btn full" onClick={handleSave} disabled={saving}>

@@ -2,10 +2,51 @@ import supabase from '../lib/supabase'
 import { useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import 'bootstrap-icons/font/bootstrap-icons.css'
+import type { AuthError } from '@supabase/supabase-js'
+import PasswordInput from '../components/PasswordInput'
 
 
 function isValidEmail(email: string) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+}
+
+// Часті помилки в доменах пошти → правильний домен
+const DOMAIN_TYPOS: Record<string, string> = {
+    'gmal.com': 'gmail.com', 'gmial.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gamil.com': 'gmail.com',
+    'gnail.com': 'gmail.com', 'gmail.co': 'gmail.com', 'gmail.con': 'gmail.com', 'gmail.cm': 'gmail.com',
+    'gmaill.com': 'gmail.com', 'gmail.ru': 'gmail.com',
+    'ukr.nt': 'ukr.net', 'ukr.ner': 'ukr.net', 'ukr.ne': 'ukr.net',
+    'hotmial.com': 'hotmail.com', 'hotmal.com': 'hotmail.com',
+    'yahooo.com': 'yahoo.com', 'yaho.com': 'yahoo.com',
+    'outlok.com': 'outlook.com', 'iclod.com': 'icloud.com',
+}
+
+function suggestEmailFix(email: string): string | null {
+    const [name, domain] = email.trim().toLowerCase().split('@')
+    if (!name || !domain) return null
+    const fixed = DOMAIN_TYPOS[domain]
+    return fixed ? `${name}@${fixed}` : null
+}
+
+// Зрозуміле пояснення, чому Supabase не надіслав лист (замість одного "перевір зʼєднання" на все)
+function describeEmailError(error: AuthError): string {
+    console.error('Supabase auth error:', error.code, error.status, error.message)
+    if (error.status === 429 || error.code === 'over_email_send_rate_limit') {
+        return 'Забагато спроб — спробуй через кілька хвилин'
+    }
+    if (error.code === 'email_address_invalid' || error.code === 'validation_failed') {
+        return 'Пошта не прийняла цю адресу — перевір, чи немає помилки в email'
+    }
+    if (error.code === 'email_address_not_authorized') {
+        return 'Поки що не можемо надіслати лист на цю адресу. Напиши нам у Telegram — допоможемо'
+    }
+    if (error.name === 'AuthRetryableFetchError' || !error.status) {
+        return 'Немає звʼязку з сервером — перевір інтернет'
+    }
+    if (error.status >= 500) {
+        return 'Сервіс пошти зараз не відповідає — спробуй трохи пізніше'
+    }
+    return 'Не вдалося надіслати лист — спробуй ще раз'
 }
 
 export default function AuthPage() {
@@ -31,25 +72,46 @@ export default function AuthPage() {
         return () => sub.subscription.unsubscribe()
     }, [navigate])
 
+    // Поле email (однакове для входу, реєстрації і скидання пароля) з підказкою про одруківку в домені
+    const emailSuggestion = suggestEmailFix(email)
+    const emailField = (
+        <div className="field">
+            <label>Email</label>
+            <input
+                type="email"
+                autoComplete="email"
+                placeholder="your@email.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+            />
+            {emailSuggestion && (
+                <button
+                    type="button"
+                    onClick={() => setEmail(emailSuggestion)}
+                    style={{ marginTop: '6px', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)' }}
+                >
+                    Може, малося на увазі <u>{emailSuggestion}</u>? Натисни, щоб виправити
+                </button>
+            )}
+        </div>
+    )
+
     async function handleForgotPassword() {
         setErrorMsg('')
         setInfoMsg('')
 
-        if (!isValidEmail(email)) {
+        const cleanEmail = email.trim().toLowerCase()
+        if (!isValidEmail(cleanEmail)) {
             setErrorMsg('Введіть коректний email')
             return
         }
 
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
             redirectTo: `${window.location.origin}/reset-password`,
         })
 
         if (error) {
-            if (error.status === 429) {
-                setErrorMsg('Забагато спроб — спробуй через кілька хвилин')
-            } else {
-                setErrorMsg('Не вдалося надіслати лист — перевір зʼєднання')
-            }
+            setErrorMsg(describeEmailError(error))
             return
         }
 
@@ -74,15 +136,20 @@ export default function AuthPage() {
         }
 
         const { error } = await supabase.auth.signInWithPassword({
-            email,
+            email: email.trim().toLowerCase(),
             password
         })
 
 
         if (error) {
-            if (error.message.includes('Invalid login') || error.message.includes('invalid_credentials')) {
+            if (error.code === 'invalid_credentials' || error.message.includes('Invalid login')) {
                 setErrorMsg('Невірний email або пароль')
+            } else if (error.code === 'email_not_confirmed') {
+                setErrorMsg('Email ще не підтверджено — знайди лист від нас (перевір «Спам»)')
+            } else if (error.status === 429) {
+                setErrorMsg('Забагато спроб — спробуй через кілька хвилин')
             } else {
+                console.error('Supabase login error:', error.code, error.status, error.message)
                 setErrorMsg('Помилка входу — перевір зʼєднання')
             }
             return
@@ -106,17 +173,18 @@ export default function AuthPage() {
         }
 
         const { data, error } = await supabase.auth.signUp({
-            email,
+            email: email.trim().toLowerCase(),
             password
         })
 
         if (error) {
-            if (error.message.includes('already registered')) {
+            if (error.code === 'user_already_exists' || error.message.includes('already registered')) {
                 setErrorMsg('Цей email вже зареєстрований — спробуй увійти')
-            } else if (error.message.includes('password')) {
+            } else if (error.code === 'weak_password' || error.message.includes('password')) {
                 setErrorMsg('Пароль мінімум 6 символів')
             } else {
-                setErrorMsg('Помилка реєстрації — перевір зʼєднання')
+                // Реєстрація теж надсилає лист — ті самі причини помилок, що й при скиданні пароля
+                setErrorMsg(describeEmailError(error))
             }
 
             return
@@ -181,25 +249,10 @@ export default function AuthPage() {
 
                     {activeTab === 'login' ? (
                         <div>
-                            <div className="field">
-                                <label>Email</label>
-                                <input
-                                    type="email"
-                                    placeholder="your@email.com"
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
-                                />
-
-                            </div>
+                            {emailField}
                             <div className="field">
                                 <label>Пароль</label>
-                                <input
-                                    type="password"
-                                    placeholder="••••••••"
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                />
-
+                                <PasswordInput value={password} onChange={setPassword} />
                             </div>
                             {infoMsg && <p style={{ color: 'var(--accent)', fontSize: '12px', marginBottom: '8px' }}>{infoMsg}</p>}
                             {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
@@ -217,15 +270,7 @@ export default function AuthPage() {
                             <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginBottom: '14px', lineHeight: 1.6 }}>
                                 Введи email акаунта — надішлемо посилання, щоб задати новий пароль. Преміум і все інше збережуться.
                             </div>
-                            <div className="field">
-                                <label>Email</label>
-                                <input
-                                    type="email"
-                                    placeholder="your@email.com"
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
-                                />
-                            </div>
+                            {emailField}
                             {infoMsg && <p style={{ color: 'var(--accent)', fontSize: '12px', marginBottom: '8px' }}>{infoMsg}</p>}
                             {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
                             <button className="btn full" onClick={handleForgotPassword}>НАДІСЛАТИ ПОСИЛАННЯ</button>
@@ -239,27 +284,13 @@ export default function AuthPage() {
                         </div>
                     ) : (
                         <div>
-                            <div className="field">
-                                <label>Email</label>
-                                <input
-                                    type="email"
-                                    placeholder="your@email.com"
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
-                                />
-                            </div>
+                            {emailField}
                             <div className="field">
                                 <label>Пароль (мін. 6 символів)</label>
-                                <input
-                                    type="password"
-                                    placeholder="••••••••"
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                />
-
+                                <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" />
                             </div>
                             {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
-                            <button className="btn full" onClick={handleRegister}>ЗАЄСТРУВАТИСЬ</button>
+                            <button className="btn full" onClick={handleRegister}>ЗАРЕЄСТРУВАТИСЬ</button>
                         </div>
                     )}
 
