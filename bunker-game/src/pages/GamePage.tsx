@@ -9,7 +9,7 @@ type RevealedCards = Record<string, Partial<Record<CardCategory, string>>>
 const CAT_LABEL: Record<string, string> = {
     'Вік': 'Вік',
     'Професія': 'Професія',
-    'Здоровя': "Здоров'я",
+    'Здоровя': 'Здоровʼя',
     'Хобі': 'Хобі',
     'Багаж': 'Багаж',
     'Факт': 'Факт',
@@ -403,9 +403,15 @@ export default function GamePage() {
     const amHost = me?.isHost ?? false
     const amReady = !!ready?.readyIds.includes(myId)
 
-    const totalPlayers = Object.keys(players).length
-    const maxRevealsThisRound = (round === 1 && totalPlayers >= 4 && totalPlayers <= 5) ? 2 : 1
+    // Скільки карт можна відкрити цього раунду: закриті карти ÷ виключення, що лишились (1 або 2).
+    // ТА САМА формула на сервері (maxRevealsPerRound у server/index.js) — міняти разом!
+    const closedAtRoundStart = CATEGORIES.filter(cat => !revealedCards[myId]?.[cat]).length + revealsThisRound
+    const eliminationsLeft = Math.max(1, alivePlayers.length - targetSurvivors)
+    const maxRevealsThisRound = Math.min(2, Math.max(1, Math.ceil(closedAtRoundStart / eliminationsLeft)))
     const canRevealMore = revealsThisRound < maxRevealsThisRound && !isBlockedReveal
+    // «Готовий» — лише після відкриття карти (якщо є що відкривати і не заблоковано)
+    const hasClosedCards = CATEGORIES.some(cat => !revealedCards[myId]?.[cat])
+    const mustRevealFirst = !amReady && revealsThisRound === 0 && hasClosedCards && !isBlockedReveal
 
     if (!loaded) return (
         <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -422,7 +428,7 @@ export default function GamePage() {
                     <div className="overlay-inner" style={{ maxWidth: '400px' }}>
                         <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '28px', color: 'var(--red2)', marginBottom: '12px' }}>ЗДАТИСЬ</h2>
                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginBottom: '24px' }}>
-                            Ти добровільно вибуваєш з гри. Всі твої карти будуть розкриті.
+                            Ти добровільно виходиш із гри. Усі твої картки буде розкрито.
                         </div>
                         <div style={{ display: 'flex', gap: '10px' }}>
                             <button className="btn red"
@@ -498,9 +504,12 @@ export default function GamePage() {
                                 ? { background: 'var(--red2)', borderColor: 'var(--red2)', color: '#000' }
                                 : { borderColor: 'var(--red2)', color: 'var(--red2)' }}
                             onClick={() => socket.emit('TOGGLE_READY', { roomCode })}
-                            title="Голосування почнеться, коли готова більшість живих гравців"
+                            disabled={mustRevealFirst}
+                            title={mustRevealFirst
+                                ? 'Спершу відкрий картку цього раунду'
+                                : 'Голосування почнеться, коли готова більшість живих гравців'}
                         >
-                            {amReady ? '✓ Готовий' : 'Готовий до голосування'}
+                            {amReady ? '✓ Готовий' : mustRevealFirst ? 'Спершу відкрий картку' : 'Готовий до голосування'}
                             {ready && ` (${ready.readyIds.length}/${ready.needed})`}
                         </button>
                     )}
@@ -511,7 +520,7 @@ export default function GamePage() {
                     )}
                     {!amAlive && (
                         <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)' }}>
-                            Ви вибули — спостерігаєте
+                            Тебе вигнано — ти спостерігаєш
                         </span>
                     )}
                     {amHost && (
@@ -535,18 +544,23 @@ export default function GamePage() {
                     : `Раунд ${round} — відкривайте картки`}
             </div>
 
-            {/* Нотифікації здібностей */}
-            {abilityNotifs.length > 0 && (
-                // Знизу справа — щоб не закривати кнопки в шапці ("Нове лобі", "Вийти")
-                <div style={{ position: 'fixed', bottom: '16px', right: '12px', left: '12px', zIndex: 200, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px', pointerEvents: 'none' }}>
-                    {abilityNotifs.map(n => (
-                        <div key={n.id} style={{ background: 'var(--surface)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '8px 12px 8px 10px', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)', maxWidth: '280px', display: 'flex', alignItems: 'flex-start', gap: '8px', pointerEvents: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.5)' }}>
-                            <span style={{ flex: 1 }}>{n.text.startsWith('⚠') ? n.text : `★ ${n.text}`}</span>
-                            <span style={{ cursor: 'pointer', color: 'var(--text3)', fontSize: '14px', lineHeight: 1, flexShrink: 0 }} onClick={() => setAbilityNotifs(prev => prev.filter(x => x.id !== n.id))}>✕</span>
-                        </div>
-                    ))}
-                </div>
-            )}
+            {/* Нотифікації здібностей. Знизу справа — щоб не закривати кнопки в шапці.
+                Контейнер є завжди: екранні читачі озвучують лише зміни вже наявної aria-live області */}
+            <div role="status" aria-live="polite" style={{ position: 'fixed', bottom: '16px', right: '12px', left: '12px', zIndex: 200, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px', pointerEvents: 'none' }}>
+                {abilityNotifs.map(n => (
+                    <div key={n.id} style={{ background: 'var(--surface)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '8px 12px 8px 10px', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)', maxWidth: '280px', display: 'flex', alignItems: 'flex-start', gap: '8px', pointerEvents: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.5)' }}>
+                        <span style={{ flex: 1 }}>{n.text.startsWith('⚠') ? n.text : `★ ${n.text}`}</span>
+                        <button
+                            type="button"
+                            aria-label="Закрити сповіщення"
+                            onClick={() => setAbilityNotifs(prev => prev.filter(x => x.id !== n.id))}
+                            style={{ background: 'none', border: 'none', padding: '0 2px', cursor: 'pointer', color: 'var(--text3)', fontSize: '14px', lineHeight: 1, flexShrink: 0 }}
+                        >
+                            ✕
+                        </button>
+                    </div>
+                ))}
+            </div>
 
             {/* Redirect choice — вибір кого виключити */}
             {redirectChoices.length > 0 && (
@@ -615,7 +629,7 @@ export default function GamePage() {
                             <div className="pc-name">
                                 <span>{player.name}{player.isHost ? ' 👑' : ''}</span>
                                 <span style={{ display: 'flex', gap: '4px' }}>
-                                    {player.id === myId && <span className="pc-you">ВИ</span>}
+                                    {player.id === myId && <span className="pc-you">ТИ</span>}
                                     {!player.alive && <span style={{ color: 'var(--red2)', fontSize: '9px' }}>ВИБУВ</span>}
                                 </span>
                             </div>
@@ -650,10 +664,12 @@ export default function GamePage() {
                                     </div>
                                 )}
 
-                                {/* Підказка для малих ігор */}
-                                {maxRevealsThisRound === 2 && (revealsThisRound === 0 || revealsThisRound === 1) && (
+                                {/* Скільки ще можна відкрити цього раунду */}
+                                {canRevealMore && (
                                     <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)', marginBottom: '8px' }}>
-                                        {revealsThisRound === 0 ? '★ Раунд 1: можна відкрити 2 картки' : '★ Можна відкрити ще одну картку'}
+                                        {revealsThisRound === 0
+                                            ? `★ Цього раунду відкрий ${maxRevealsThisRound === 2 ? '1–2 картки' : '1 картку'} — після цього можна натиснути «Готовий»`
+                                            : '★ Можна відкрити ще одну картку'}
                                     </div>
                                 )}
 
@@ -696,7 +712,7 @@ export default function GamePage() {
                                                     <div className="mci-cat">{CAT_LABEL[cat]}</div>
                                                     <div className="mci-val">{myCards[cat] ?? '?'}</div>
                                                     <div className={`mci-status ${isOpen ? 'open' : ''}`}>
-                                                        {isOpen ? '✓ відкрита' : isBlockedReveal ? 'відкриття заблоковано' : !canRevealMore ? 'ліміт цього раунду' : 'натисни щоб розкрити'}
+                                                        {isOpen ? '✓ відкрита' : isBlockedReveal ? 'відкриття заблоковано' : !canRevealMore ? 'ліміт цього раунду' : 'натисни, щоб розкрити'}
                                                     </div>
                                                 </div>
                                             )
@@ -735,7 +751,7 @@ export default function GamePage() {
                                     >
                                         <div style={{ fontFamily: 'var(--font-title)', fontSize: '42px', color: 'var(--accent)', lineHeight: 1 }}>★</div>
                                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginTop: '8px' }}>ЗДІБНІСТЬ</div>
-                                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)', marginTop: '4px' }}>натисни щоб відкрити</div>
+                                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)', marginTop: '4px' }}>натисни, щоб відкрити</div>
                                     </div>
                                 )}
 

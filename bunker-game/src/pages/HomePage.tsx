@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import supabase from '../lib/supabase'
-import { createCheckoutSession, getVipStatus } from '../lib/api'
+import { createCheckoutSession, getMe, getVipStatus, formatPrice } from '../lib/api'
+import type { Price } from '../lib/api'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import { useGameStore } from '../store/gameStore'
 
 const MAX_NAME_LENGTH = 20
+const FREE_MAX = 8 // як FREE_MAX_PLAYERS на сервері
+const VIP_MAX = 30 // як VIP_MAX_PLAYERS на сервері
 
 export default function HomePage() {
     const [email, setEmail] = useState('')
     const [isVip, setIsVip] = useState(false)
+    const [price, setPrice] = useState<Price | null>(null)
     const [playerName, setLocalName] = useState('')
     const navigate = useNavigate()
     const [searchParams] = useSearchParams()
@@ -30,7 +34,7 @@ export default function HomePage() {
             }
             const userEmail = data.session.user.email ?? ''
             setEmail(userEmail)
-            getVipStatus().then(setIsVip)
+            getMe().then(me => { setIsVip(me.isVip); setPrice(me.price) })
         })
     }, [navigate])
 
@@ -119,31 +123,6 @@ export default function HomePage() {
                         </div>
                     )}
 
-                    {isVip ? (
-                        <div style={{ background: 'rgba(200,168,75,0.07)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 14px', marginBottom: '16px', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)' }}>
-                            🟡 ПРЕМІУМ активний — необмежена кімната, режим здібностей
-                        </div>
-                    ) : (
-                        <div style={{ background: 'var(--surface2)', border: '1px solid var(--border2)', borderRadius: '4px', padding: '10px 14px', marginBottom: '16px' }}>
-                            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text2)', marginBottom: '10px' }}>
-                                🔒 Безкоштовна версія: до 6 гравців · без режиму здібностей
-                            </div>
-                            <button
-                                onClick={handleBuyPremium}
-                                disabled={buyLoading}
-                                style={{
-                                    width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid var(--accent)',
-                                    background: 'rgba(200,168,75,0.1)', color: 'var(--accent)',
-                                    fontFamily: 'var(--font-mono)', fontSize: '12px', cursor: buyLoading ? 'wait' : 'pointer',
-                                    letterSpacing: '0.05em',
-                                }}
-                            >
-                                {buyLoading ? 'Завантаження...' : '★ Купити Преміум'}
-                            </button>
-                        </div>
-                    )}
-
-
                     <div className="home_card_bottom">
                         <input
                             type="text"
@@ -151,14 +130,14 @@ export default function HomePage() {
                             className='playName'
                             maxLength={MAX_NAME_LENGTH}
                             onChange={e => setLocalName(e.target.value)}
-                            placeholder="Введіть своє ім'я"
+                            placeholder="Введи своє імʼя"
                         />
-                        {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
+                        {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
 
                         {!showJoin ? (
                             <input type="button" value="ПРИЄДНАТИСЬ" className='join' onClick={() => {
                                 if (playerName.trim() === '') {
-                                    setErrorMsg('Введіть ім\'я!')
+                                    setErrorMsg('Введи імʼя!')
                                     return
                                 }
                                 setShowJoin(true)
@@ -180,7 +159,7 @@ export default function HomePage() {
                                     onClick={() => {
                                         const code = joinCode.trim()
                                         if (code === '') {
-                                            setErrorMsg('Введіть код кімнати!')
+                                            setErrorMsg('Введи код кімнати!')
                                             return
                                         }
                                         if (!/^[A-Z0-9]{3,8}$/.test(code)) {
@@ -202,7 +181,7 @@ export default function HomePage() {
 
                         <input type="button" value="СТВОРИТИ КІМНАТУ" className='create_room' onClick={() => {
                             if (playerName.trim() === '') {
-                                setErrorMsg('Введіть імʼя!')
+                                setErrorMsg('Введи імʼя!')
                                 return
                             }
 
@@ -215,6 +194,45 @@ export default function HomePage() {
 
                     </div>
 
+                    {/* Преміум — під кнопками гри, щоб не відволікати новачків від головного */}
+                    {isVip ? (
+                        <div style={{ background: 'rgba(200,168,75,0.07)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 14px', margin: '16px 0', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)' }}>
+                            ★ ПРЕМІУМ активний: кімнати до {VIP_MAX} гравців і режим здібностей
+                        </div>
+                    ) : (
+                        <div style={{ background: 'var(--surface2)', border: '1px solid var(--border2)', borderRadius: '4px', padding: '12px 14px', margin: '16px 0', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
+                                <div>
+                                    <div style={{ color: 'var(--text)', marginBottom: '4px' }}>Безкоштовно</div>
+                                    <div>до {FREE_MAX} гравців</div>
+                                    <div>усі картки, бункер, загрози</div>
+                                    <div>режим 18+</div>
+                                </div>
+                                <div>
+                                    <div style={{ color: 'var(--accent)', marginBottom: '4px' }}>★ Преміум</div>
+                                    <div>до {VIP_MAX} гравців</div>
+                                    <div>режим здібностей</div>
+                                    <div>назавжди, без підписки</div>
+                                </div>
+                            </div>
+                            <div style={{ marginBottom: '10px', color: 'var(--text3)' }}>
+                                Преміум потрібен лише тому, хто створює кімнату, — друзям платити не треба.
+                            </div>
+                            <button
+                                onClick={handleBuyPremium}
+                                disabled={buyLoading}
+                                style={{
+                                    width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid var(--accent)',
+                                    background: 'rgba(200,168,75,0.1)', color: 'var(--accent)',
+                                    fontFamily: 'var(--font-mono)', fontSize: '13px', cursor: buyLoading ? 'wait' : 'pointer',
+                                    letterSpacing: '0.05em',
+                                }}
+                            >
+                                {buyLoading ? 'Завантаження...' : price ? `★ Купити Преміум за ${formatPrice(price)}` : '★ Купити Преміум'}
+                            </button>
+                        </div>
+                    )}
+
                     <div style={{
                         fontFamily: 'var(--font-mono)',
                         fontSize: '10px',
@@ -226,7 +244,7 @@ export default function HomePage() {
                     >
                         <a className='telegram_support' href="https://t.me/stupnitska_yulia" target="_blank" style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text3)' }}>
                             <i className="bi bi-telegram" style={{ marginRight: '4px' }}></i>
-                            Знайшов помилку? Напиши в Telegram
+                            Є помилка? Напиши в Telegram
                         </a>
                     </div>
 

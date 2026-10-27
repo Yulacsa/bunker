@@ -4,7 +4,7 @@ import { useGameStore } from '../store/gameStore'
 import socket from '../lib/socket'
 import type { Bunker, Player } from '../types'
 
-const FREE_MAX = 6
+const FREE_MAX = 8 // ліміт безкоштовної кімнати до відповіді сервера (ROOM_INFO)
 
 type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string }
 
@@ -43,6 +43,7 @@ export default function LobbyPage() {
     const [players, setPlayers] = useState<Record<string, Player>>({})
     // Ліміти кімнати визначає сервер (за VIP того, хто її створив)
     const [roomIsVip, setRoomIsVip] = useState(false)
+    const [maxPlayers, setMaxPlayers] = useState(FREE_MAX) // ліміт кімнати від сервера
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
     const [adultContent, setAdultContent] = useState(false)
     // Друга нічия поспіль: увімкнено — жереб серед кандидатів, вимкнено — ніхто не вибуває
@@ -87,6 +88,7 @@ export default function LobbyPage() {
 
         socket.on('ROOM_INFO', (info: RoomInfo) => {
             setRoomIsVip(info.isVip)
+            setMaxPlayers(info.maxPlayers)
             // Гра вже йде (наприклад, оновили сторінку лобі) — одразу в гру
             if (info.phase !== 'lobby') navigate('/game')
         })
@@ -136,9 +138,9 @@ export default function LobbyPage() {
 
     const playerList = Object.values(players)
     const amHost = myId ? (players[myId]?.isHost ?? false) : isHostStore
-    const maxSlots = roomIsVip ? Math.max(8, playerList.length + 2) : FREE_MAX
+    const maxSlots = roomIsVip ? Math.min(maxPlayers, Math.max(8, playerList.length + 2)) : maxPlayers
     const slots = Math.max(maxSlots, playerList.length)
-    const limitLabel = roomIsVip ? '∞' : FREE_MAX
+    const limitLabel = maxPlayers
 
     return (
         <div className="screen" style={{ justifyContent: 'flex-start', padding: '20px 16px' }}>
@@ -194,7 +196,7 @@ export default function LobbyPage() {
                                     {p.name}{p.isHost ? ' 👑' : ''}{p.connected === false ? ' (відключився)' : ''}
                                 </div>
                                 {p.id === myId && (
-                                    <div className="slot-you">← ВИ</div>
+                                    <div className="slot-you">← ТИ</div>
                                 )}
                             </div>
                         )
@@ -221,11 +223,11 @@ export default function LobbyPage() {
             <div style={{ marginTop: '10px', textAlign: 'center' }}>
                 {roomIsVip ? (
                     <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '4px 10px' }}>
-                        ★ ПРЕМІУМ КІМНАТА — необмежена кількість гравців
+                        ★ ПРЕМІУМ КІМНАТА — до {maxPlayers} гравців і режим здібностей
                     </span>
                 ) : (
                     <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: '4px', padding: '4px 10px' }}>
-                        Безкоштовна кімната — до {FREE_MAX} гравців
+                        Безкоштовна кімната — до {maxPlayers} гравців
                     </span>
                 )}
             </div>

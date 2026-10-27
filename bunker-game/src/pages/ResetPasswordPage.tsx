@@ -109,7 +109,7 @@ export default function ResetPasswordPage() {
                             <label>Повтори пароль</label>
                             <PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" />
                         </div>
-                        {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
+                        {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
                         <button className="btn full" onClick={handleSave} disabled={saving}>
                             {saving ? 'ЗБЕРІГАЄМО...' : 'ЗБЕРЕГТИ ПАРОЛЬ'}
                         </button>

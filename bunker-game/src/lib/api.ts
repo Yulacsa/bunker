@@ -2,20 +2,39 @@ import supabase from './supabase'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 
-// VIP-статус перевіряє сервер (клієнт не читає таблицю vip_users напряму)
-export async function getVipStatus(): Promise<boolean> {
+// Ціна преміуму зі Stripe: amount у копійках/центах, currency — 'uah', 'usd'…
+export type Price = { amount: number; currency: string }
+
+export type MeInfo = { isVip: boolean; price: Price | null }
+
+// VIP-статус і ціну перевіряє сервер (клієнт не читає таблицю vip_users напряму)
+export async function getMe(): Promise<MeInfo> {
+    const empty: MeInfo = { isVip: false, price: null }
     const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return false
+    if (!session) return empty
     try {
         const res = await fetch(`${API_URL}/api/me`, {
             headers: { Authorization: `Bearer ${session.access_token}` },
         })
-        if (!res.ok) return false
+        if (!res.ok) return empty
         const data = await res.json()
-        return data.isVip === true
+        return { isVip: data.isVip === true, price: data.price ?? null }
     } catch {
-        return false
+        return empty
     }
+}
+
+export async function getVipStatus(): Promise<boolean> {
+    return (await getMe()).isVip
+}
+
+// 14900 + 'uah' → «149 ₴»
+export function formatPrice(price: Price): string {
+    return new Intl.NumberFormat('uk-UA', {
+        style: 'currency',
+        currency: price.currency.toUpperCase(),
+        maximumFractionDigits: price.amount % 100 === 0 ? 0 : 2,
+    }).format(price.amount / 100)
 }
 
 // Email сервер бере з токена, тому тут його не передаємо

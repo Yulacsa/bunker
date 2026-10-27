@@ -102,7 +102,7 @@ export default function AuthPage() {
 
         const cleanEmail = email.trim().toLowerCase()
         if (!isValidEmail(cleanEmail)) {
-            setErrorMsg('Введіть коректний email')
+            setErrorMsg('Введи коректний email')
             return
         }
 
@@ -126,12 +126,12 @@ export default function AuthPage() {
         setInfoMsg('')
 
         if (!email || !password) {
-            setErrorMsg('Заповніть всі поля')
+            setErrorMsg('Заповни всі поля')
             return
         }
 
         if (!isValidEmail(email)) {
-            setErrorMsg('Введіть коректний email')
+            setErrorMsg('Введи коректний email')
             return
         }
 
@@ -162,13 +162,13 @@ export default function AuthPage() {
         setErrorMsg('')
 
         if (!email || !password) {
-            setErrorMsg('Заповніть всі поля')
+            setErrorMsg('Заповни всі поля')
             return
         }
 
 
         if (!isValidEmail(email)) {
-            setErrorMsg('Введіть коректний email')
+            setErrorMsg('Введи коректний email')
             return
         }
 
@@ -260,7 +260,7 @@ export default function AuthPage() {
                                 <PasswordInput value={password} onChange={setPassword} />
                             </div>
                             {infoMsg && <p style={{ color: 'var(--accent)', fontSize: '12px', marginBottom: '8px' }}>{infoMsg}</p>}
-                            {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
+                            {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
                             <button className="btn full" onClick={handleLogin}>УВІЙТИ</button>
                             <button
                                 type="button"
@@ -277,7 +277,7 @@ export default function AuthPage() {
                             </div>
                             {emailField}
                             {infoMsg && <p style={{ color: 'var(--accent)', fontSize: '12px', marginBottom: '8px' }}>{infoMsg}</p>}
-                            {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
+                            {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
                             <button className="btn full" onClick={handleForgotPassword}>НАДІСЛАТИ ПОСИЛАННЯ</button>
                             <button
                                 type="button"
@@ -294,7 +294,7 @@ export default function AuthPage() {
                                 <label>Пароль (мін. 6 символів)</label>
                                 <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" />
                             </div>
-                            {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
+                            {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
                             <button className="btn full" onClick={handleRegister}>ЗАРЕЄСТРУВАТИСЬ</button>
                         </div>
                     )}
@@ -311,7 +311,7 @@ export default function AuthPage() {
                     >
                         <a className='telegram_support' href="https://t.me/stupnitska_yulia" target="_blank" style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text3)' }}>
                             <i className="bi bi-telegram" style={{ marginRight: '4px' }}></i>
-                            Знайшов помилку? Напиши в Telegram
+                            Є помилка? Напиши в Telegram
                         </a>
                     </div>
 
