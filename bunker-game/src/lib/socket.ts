@@ -4,19 +4,28 @@ import { useGameStore } from '../store/gameStore'
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 
-const TAB_KEY = 'bunker-tab-id'
+const TAB_KEY = 'bunker-tab-id'            // sessionStorage: id саме цієї вкладки
+const LAST_TAB_KEY = 'bunker-last-tab-id'  // localStorage: id останньої вкладки гри
 
 function saveTabId(id: string) {
     try { sessionStorage.setItem(TAB_KEY, id) } catch { /* приватний режим — живемо без збереження */ }
+    try { localStorage.setItem(LAST_TAB_KEY, id) } catch { /* так само */ }
 }
 
 // id вкладки: переживає оновлення сторінки (sessionStorage), тож сервер
-// впізнає гравця після перезавантаження і повертає його карти
+// впізнає гравця після перезавантаження і повертає його карти.
+// Телефон іноді повністю вивантажує вкладку у фоні, і sessionStorage зникає —
+// тоді беремо id останньої вкладки з localStorage і повертаємося на своє місце в грі.
+// Якщо ця вкладка ще жива — перевірка через BroadcastChannel нижче видасть новий id
 function readTabId(): string {
     try {
         const saved = sessionStorage.getItem(TAB_KEY)
         if (saved) return saved
     } catch { /* немає доступу до sessionStorage */ }
+    try {
+        const last = localStorage.getItem(LAST_TAB_KEY)
+        if (last) { saveTabId(last); return last }
+    } catch { /* немає доступу до localStorage */ }
     const id = crypto.randomUUID()
     saveTabId(id)
     return id
@@ -62,6 +71,31 @@ const socket = io(SOCKET_URL, {
         })
     },
 })
+
+// Телефон "заморожує" вкладку, коли екран заблоковано або гравець перейшов у Discord.
+// Після повернення сокет може вважати себе підключеним, хоча звʼязок уже мертвий.
+// Тож коли вкладка знову видима — перевіряємо звʼязок і за потреби перепідключаємось
+// (сторінки самі просять свіжий стан гри на подію 'connect')
+const PING_TIMEOUT_MS = 4000
+
+function checkConnection() {
+    if (document.visibilityState !== 'visible') return
+    if (!socket.active) return // ще не підключались (сторінка входу / головна)
+    if (!socket.connected) {
+        socket.connect()
+        return
+    }
+    socket.timeout(PING_TIMEOUT_MS).emit('PING', {}, (err: Error | null) => {
+        if (err) {
+            socket.disconnect()
+            socket.connect()
+        }
+    })
+}
+
+document.addEventListener('visibilitychange', checkConnection)
+window.addEventListener('pageshow', checkConnection)
+window.addEventListener('online', checkConnection)
 
 // Сервер повідомляє наш стабільний id гравця і VIP-статус
 socket.on('WHOAMI', ({ playerId, isVip }: { playerId: string; isVip: boolean }) => {

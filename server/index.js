@@ -101,6 +101,38 @@ async function activateVip({ email, userId, paymentIntent }) {
     return error
 }
 
+// Повернення грошей: шукаємо покупку за платежем, потім за акаунтом і лише в крайньому разі за email
+// (email людина могла змінити — тоді пошук за ним промахнувся б і преміум лишився б).
+// Повертає кількість вимкнених записів або null, якщо база недоступна
+async function revokeVipForPayment(paymentIntent) {
+    const deactivate = async (column, value) => {
+        const { data, error } = await supabaseAdmin
+            .from('vip_users').update({ is_active: false }).eq(column, value).eq('is_active', true).select('email')
+        return { count: data?.length ?? 0, error }
+    }
+
+    if (paymentIntent) {
+        const byPayment = await deactivate('payment_intent', paymentIntent)
+        if (!byPayment.error && byPayment.count > 0) return byPayment.count
+        // byPayment.error — найімовірніше, колонки payment_intent ще немає (стара база)
+    }
+
+    const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntent, limit: 1 })
+    const session = sessions.data[0]
+    if (session?.client_reference_id) {
+        const byUser = await deactivate('user_id', session.client_reference_id)
+        if (!byUser.error && byUser.count > 0) return byUser.count
+    }
+    const email = (session?.customer_email || session?.customer_details?.email || '').toLowerCase()
+    if (!email) return 0
+    const byEmail = await deactivate('email', email)
+    if (byEmail.error) {
+        console.error('Supabase refund update error:', byEmail.error)
+        return null
+    }
+    return byEmail.count
+}
+
 // ===== ОБМЕЖЕННЯ ЧАСТОТИ ЗАПИТІВ =====
 // Простий лічильник у памʼяті: не більше max запитів за windowMs з однієї адреси
 function rateLimit({ windowMs, max }) {
@@ -153,17 +185,9 @@ app.post('/api/webhook', express.raw({ type: 'application/json', limit: '1mb' })
         // Повне повернення грошей — забираємо преміум
         if (event.type === 'charge.refunded' && event.data.object.refunded) {
             const paymentIntent = event.data.object.payment_intent
-            const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntent, limit: 1 })
-            const session = sessions.data[0]
-            const email = (session?.customer_email || session?.customer_details?.email || '').toLowerCase()
-            if (email) {
-                const { error } = await supabaseAdmin.from('vip_users').update({ is_active: false }).eq('email', email)
-                if (error) {
-                    console.error('Supabase refund update error:', error)
-                    return res.status(500).send('DB error')
-                }
-                console.log('Premium revoked after refund for:', email)
-            }
+            const revoked = await revokeVipForPayment(paymentIntent)
+            if (revoked === null) return res.status(500).send('DB error') // Stripe повторить webhook
+            console.log(`Premium revoked after refund (${revoked} record(s)) for payment:`, paymentIntent)
         }
     } catch (err) {
         console.error('Webhook handler error:', err)
@@ -230,11 +254,18 @@ const io = new Server(server, {
     maxHttpBufferSize: 1e4, // 10 KB на повідомлення — більше грі не потрібно
 })
 
+// Скільки сокетів відкрито з кожного акаунта. Ліміт подій діє на один сокет, тож без цього
+// скрипт міг би відкрити сотню підключень і обійти його (і витратити квоту Supabase).
+// 8 — із запасом для гри кількома вкладками і короткого перекриття при реконекті
+const MAX_SOCKETS_PER_USER = 8
+const socketsPerUser = new Map() // userId → кількість відкритих сокетів
+
 // Кожне підключення до сокета — тільки із залогіненим користувачем
 io.use(async (socket, next) => {
     try {
         const user = await getUserFromToken(socket.handshake.auth?.token)
         if (!user) return next(new Error('unauthorized'))
+        if ((socketsPerUser.get(user.id) || 0) >= MAX_SOCKETS_PER_USER) return next(new Error('too_many_connections'))
         // tabId — випадковий id вкладки з sessionStorage: переживає оновлення сторінки,
         // а кілька вкладок одного акаунта = різні гравці (зручно тестувати).
         // Підробити чужого гравця не вийде — у playerId входить перевірений user.id
@@ -451,7 +482,10 @@ const MAX_ROOMS = 2000                   // захист памʼяті серв
 const MAX_ROOMS_PER_MINUTE = 5           // нових кімнат на один акаунт
 const SOCKET_EVENTS_MAX = 40             // подій від одного сокета...
 const SOCKET_EVENTS_WINDOW_MS = 10 * 1000 // ...за 10 секунд
-const ROOM_CODE_ALPHABET ='ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // без 0/O, 1/I
+const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // без 0/O, 1/I
+const ROOM_CODE_LENGTH = 5               // 32^5 ≈ 33 млн кодів — перебором не вгадати
+const MAX_FAILED_JOINS = 10              // невдалих спроб ввести код...
+const FAILED_JOIN_WINDOW_MS = 5 * 60 * 1000 // ...за 5 хвилин
 
 // ===== ЗБЕРЕЖЕННЯ КІМНАТ НА ДИСК =====
 // Щоб перезапуск сервера не обривав ігри: стан пишемо у файл і читаємо при старті
@@ -548,10 +582,28 @@ function maxRevealsPerRound(room) {
     return (room.round === 1 && total >= 4 && total <= 5) ? 2 : 1
 }
 
+// Промахи з кодом кімнати: людина може помилитися кілька разів, скрипт-перебирач — тисячі
+const failedJoins = new Map() // userId → час невдалих спроб
+function recentFailedJoins(userId) {
+    const now = Date.now()
+    return (failedJoins.get(userId) || []).filter(t => now - t < FAILED_JOIN_WINDOW_MS)
+}
+function allowJoinAttempt(userId) {
+    return recentFailedJoins(userId).length < MAX_FAILED_JOINS
+}
+function recordFailedJoin(userId) {
+    failedJoins.set(userId, [...recentFailedJoins(userId), Date.now()])
+}
+setInterval(() => {
+    for (const userId of failedJoins.keys()) {
+        if (recentFailedJoins(userId).length === 0) failedJoins.delete(userId)
+    }
+}, FAILED_JOIN_WINDOW_MS).unref()
+
 function generateRoomCode() {
     for (;;) {
         let code = ''
-        for (let i = 0; i < 4; i++) code += ROOM_CODE_ALPHABET[crypto.randomInt(ROOM_CODE_ALPHABET.length)]
+        for (let i = 0; i < ROOM_CODE_LENGTH; i++) code += ROOM_CODE_ALPHABET[crypto.randomInt(ROOM_CODE_ALPHABET.length)]
         if (!rooms.has(code)) return code
     }
 }
@@ -918,13 +970,15 @@ function resolveVote(roomCode, room) {
         }
     }
 
-    // Захист: перехоплення — якщо виключають активатора, виходить той хто мав найменше
+    // Захист: перехоплення — якщо виключають активатора, виходить той, хто мав найменше голосів.
+    // Рахуємо ВСІХ живих (і тих, за кого не голосували — у них 0), при рівності — жереб
     if (eliminatedId && room.shieldRedirectId === eliminatedId) {
-        let minVotes = Infinity, leastId = null
-        for (const [pid, count] of Object.entries(tally)) {
-            if (pid !== eliminatedId && count < minVotes) { minVotes = count; leastId = pid }
+        const others = Object.values(room.players).filter(p => p.alive && p.id !== eliminatedId)
+        if (others.length > 0) {
+            const minVotes = Math.min(...others.map(p => tally[p.id] || 0))
+            const least = others.filter(p => (tally[p.id] || 0) === minVotes)
+            eliminatedId = getRandom(least).id
         }
-        if (leastId) eliminatedId = leastId
     }
 
     // Захоплюємо дані ДО скидання ефектів
@@ -955,16 +1009,17 @@ function resolveVote(roomCode, room) {
         // Перевіряємо veto_revote
         const elimAbility = room.abilities?.[eliminatedId]
         if (elimAbility && !elimAbility.used && elimAbility.id === 'veto_revote') {
-            // Тимчасово виключаємо але даємо шанс
+            // Тимчасово виключаємо, але даємо шанс. Раунд НЕ збільшуємо — це зробить
+            // processElimination, якщо виключення стане остаточним (інакше раунд стрибав на 2).
+            // Карти гравця НЕ надсилаємо: він може повернутися в гру, а все, що прийшло
+            // в браузер, видно в DevTools
             room.players[eliminatedId].alive = false
-            room.round++
             room.pendingEliminatedId = eliminatedId
             room.pendingVoteBreakdown = voteBreakdown
             room.pendingAbilityEvents = abilityEvents
             io.to(roomCode).emit('ROUND_RESULT', {
                 tie: false, eliminatedId,
                 eliminatedName: room.players[eliminatedId].name,
-                eliminatedCards: room.cards[eliminatedId],
                 players: room.players,
                 revealedCards: room.revealedCards,
                 round: room.round,
@@ -988,8 +1043,21 @@ function resolveVote(roomCode, room) {
             : []
 
         if (room.tiedCandidates?.length > 0) {
-            // Вже було звужене голосування — друга нічия → ніхто не вибуває
+            // Вже було звужене голосування — друга нічия. Правило обрав хост у лобі
+            const candidates = room.tiedCandidates.filter(id => isAlivePlayer(room, id))
             room.tiedCandidates = []
+            if (room.tieRule === 'lottery' && candidates.length > 0) {
+                const loserId = getRandom(candidates)
+                abilityEvents.push({
+                    activatorName: 'Жереб',
+                    abilityName: 'Друга нічия',
+                    targetName: room.players[loserId].name,
+                })
+                processElimination(roomCode, room, loserId, { voteBreakdown, abilityEvents })
+                return
+            }
+            // "Ніхто не вибуває" — але раунд іде далі, щоб гра не крутилась на місці
+            room.round++
             io.to(roomCode).emit('ROUND_RESULT', {
                 tie: true, finalTie: true, eliminatedId: null,
                 players: room.players, revealedCards: room.revealedCards,
@@ -1054,11 +1122,10 @@ function declineRevote(roomCode, room) {
     const abilityEvents = room.pendingAbilityEvents || []
     room.pendingVoteBreakdown = null
     room.pendingAbilityEvents = null
-    // round вже збільшено, коли показали результат
-    processElimination(roomCode, room, pendingId, { roundAlreadyAdvanced: true, voteBreakdown, abilityEvents })
+    processElimination(roomCode, room, pendingId, { voteBreakdown, abilityEvents })
 }
 
-function processElimination(roomCode, room, eliminatedId, { roundAlreadyAdvanced = false, voteBreakdown = [], abilityEvents = [] } = {}) {
+function processElimination(roomCode, room, eliminatedId, { voteBreakdown = [], abilityEvents = [] } = {}) {
     if (!room.players[eliminatedId]) return // гравець встиг вийти до кінця голосування
     room.players[eliminatedId].alive = false
     room.tiedCandidates = [] // скидаємо після будь-якого виключення
@@ -1066,11 +1133,11 @@ function processElimination(roomCode, room, eliminatedId, { roundAlreadyAdvanced
 
     // Лог раундів — номер раунду, в якому гравця виключили
     room.roundLog.push({
-        round: roundAlreadyAdvanced ? room.round - 1 : room.round,
+        round: room.round,
         eliminatedName: room.players[eliminatedId].name,
     })
     room.revealedCards[eliminatedId] = { ...room.cards[eliminatedId] }
-    if (!roundAlreadyAdvanced) room.round++
+    room.round++
 
     // Передача хоста
     if (room.hostId === eliminatedId) {
@@ -1154,7 +1221,20 @@ io.on('connection', (socket) => {
     let eventCount = 0
     let warned = false
     const resetCounter = setInterval(() => { eventCount = 0; warned = false }, SOCKET_EVENTS_WINDOW_MS)
-    socket.on('disconnect', () => clearInterval(resetCounter))
+
+    // Клієнт перевіряє, чи зʼєднання живе (після блокування екрана телефона)
+    socket.on('PING', (_payload, ack) => {
+        if (typeof ack === 'function') ack()
+    })
+
+    const userId = socket.data.userId
+    socketsPerUser.set(userId, (socketsPerUser.get(userId) || 0) + 1)
+    socket.on('disconnect', () => {
+        clearInterval(resetCounter)
+        const left = (socketsPerUser.get(userId) || 1) - 1
+        if (left > 0) socketsPerUser.set(userId, left)
+        else socketsPerUser.delete(userId)
+    })
 
     // Обгортка: перевіряє, що payload — об'єкт, і ловить будь-яку помилку,
     // щоб один кривий запит не зупинив весь сервер
@@ -1204,8 +1284,17 @@ io.on('connection', (socket) => {
 
     on('JOIN_ROOM', ({ roomCode, playerName }) => {
         const name = cleanName(playerName)
+        // Захист від перебору кодів: забагато промахів поспіль — тимчасово не пускаємо
+        if (!allowJoinAttempt(userId)) {
+            socket.emit('JOIN_ERROR', { message: 'Забагато спроб із неправильним кодом — спробуй за кілька хвилин' })
+            return
+        }
         const room = getRoom(roomCode)
-        if (!room) { socket.emit('JOIN_ERROR', { message: 'Кімнату не знайдено' }); return }
+        if (!room) {
+            recordFailedJoin(userId)
+            socket.emit('JOIN_ERROR', { message: 'Кімнату не знайдено' })
+            return
+        }
         if (!name && !room.players[me]) { socket.emit('JOIN_ERROR', { message: 'Введіть імʼя' }); return }
         joinRoom(socket, roomCode, room, name)
     })
@@ -1217,7 +1306,7 @@ io.on('connection', (socket) => {
         removePlayer(roomCode, room, me)
     })
 
-    on('START_GAME', ({ roomCode, abilitiesEnabled, adultContent }) => {
+    on('START_GAME', ({ roomCode, abilitiesEnabled, adultContent, tieRule }) => {
         const room = getRoom(roomCode)
         if (!room || room.hostId !== me) return
         if (room.phase !== 'lobby') return
@@ -1228,6 +1317,8 @@ io.on('connection', (socket) => {
 
         // Режим 18+ — вибір хоста, за замовчуванням вимкнений
         room.adultContent = adultContent === true
+        // Друга нічия поспіль: 'lottery' — жереб серед кандидатів, 'none' — ніхто не вибуває
+        room.tieRule = tieRule === 'lottery' ? 'lottery' : 'none'
 
         // Генеруємо картки без дублікатів
         const usedPerCategory = {}
@@ -1662,6 +1753,11 @@ io.on('connection', (socket) => {
         const room = getRoom(roomCode)
         if (!room || room.phase !== 'game') return
         if (!isAlivePlayer(room, me)) return
+        // Поки чекаємо рішення про перевибори / перенаправлення, інакше за раунд вибуде двоє
+        if (room.pendingEliminatedId || room.pendingRedirectData) {
+            socket.emit('ACTION_ERROR', { message: 'Зачекай, поки завершиться поточне рішення' })
+            return
+        }
         processElimination(roomCode, room, me)
     })
 
@@ -1690,3 +1786,6 @@ loadRooms()
 
 const PORT = process.env.PORT || 3001
 server.listen(PORT, () => console.log(`Сервер запущено на порту ${PORT}`))
+
+// Для автотестів: доступ до стану кімнат (у грі не використовується)
+module.exports = { rooms }

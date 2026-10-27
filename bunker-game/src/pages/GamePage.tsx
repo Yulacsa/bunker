@@ -1016,14 +1016,21 @@ export default function GamePage() {
                             <>
                                 <h2>ВИБУВАЄ</h2>
                                 <div className="elim-name">{roundResult.eliminatedName}</div>
-                                <div className="elim-cards">
-                                    {CATEGORIES.map(cat => (
-                                        <div key={cat} className="elim-card">
-                                            <div className="ec-cat">{CAT_LABEL[cat]}</div>
-                                            <div className="ec-val">{roundResult.eliminatedCards?.[cat] ?? '—'}</div>
-                                        </div>
-                                    ))}
-                                </div>
+                                {roundResult.eliminatedCards ? (
+                                    <div className="elim-cards">
+                                        {CATEGORIES.map(cat => (
+                                            <div key={cat} className="elim-card">
+                                                <div className="ec-cat">{CAT_LABEL[cat]}</div>
+                                                <div className="ec-val">{roundResult.eliminatedCards?.[cat] ?? '—'}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    // Гравець може повернутися через «Перевибори» — його карти поки таємні
+                                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginBottom: '12px' }}>
+                                        Карти відкриються, коли виключення стане остаточним
+                                    </div>
+                                )}
                                 {revoteAvailable && (
                                     <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '8px 12px', marginBottom: '12px' }}>
                                         ★ У виключеного гравця є здібність — перевибори можливі
@@ -1070,7 +1077,8 @@ export default function GamePage() {
             )}
 
             {/* VETO REVOTE — окремий оверлей, показується після закриття "ВИБУВАЄ" */}
-            {revoteAvailable && myAbility?.id === 'veto_revote' && !myAbility.used && !roundResult && (
+            {/* Показуємо одразу, поверх результату раунду: на рішення лише 30 с */}
+            {revoteAvailable && myAbility?.id === 'veto_revote' && !myAbility.used && (
                 <div className="overlay show">
                     <div className="overlay-inner">
                         <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '36px', color: 'var(--accent)', marginBottom: '8px' }}>ВЕТО: ПЕРЕВИБОРИ</h2>

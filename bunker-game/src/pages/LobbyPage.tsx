@@ -45,6 +45,8 @@ export default function LobbyPage() {
     const [roomIsVip, setRoomIsVip] = useState(false)
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
     const [adultContent, setAdultContent] = useState(false)
+    // Друга нічия поспіль: увімкнено — жереб серед кандидатів, вимкнено — ніхто не вибуває
+    const [tieLottery, setTieLottery] = useState(false)
     const [errorMsg, setErrorMsg] = useState('')
     const [disconnected, setDisconnected] = useState(false)
 
@@ -68,7 +70,11 @@ export default function LobbyPage() {
 
         socket.on('connect', handleConnect)
         socket.on('disconnect', () => setDisconnected(true))
-        socket.on('connect_error', () => setErrorMsg('Не вдалося підключитися до сервера'))
+        socket.on('connect_error', (err: Error) => setErrorMsg(
+            err.message === 'too_many_connections'
+                ? 'Забагато відкритих вкладок гри — закрий зайві й онови сторінку'
+                : 'Не вдалося підключитися до сервера'
+        ))
         if (socket.connected) handleConnect()
         else socket.connect()
 
@@ -161,10 +167,11 @@ export default function LobbyPage() {
                                 </div>
                             )}
                             <Toggle on={adultContent} onChange={setAdultContent} label="Карти 18+" />
+                            <Toggle on={tieLottery} onChange={setTieLottery} label="Друга нічия: жереб" />
                             <button
                                 className="btn sm"
                                 disabled={playerList.length < 4}
-                                onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false, adultContent })}
+                                onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false, adultContent, tieRule: tieLottery ? 'lottery' : 'none' })}
                                 title={playerList.length < 4 ? 'Потрібно мінімум 4 гравці' : ''}
                             >
                                 Почати гру
