@@ -2,11 +2,37 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useGameStore } from '../store/gameStore'
 import socket from '../lib/socket'
-import type { Player } from '../types'
+import type { Bunker, Player } from '../types'
 
 const FREE_MAX = 6
 
 type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string }
+
+// Перемикач налаштувань кімнати (здібності, 18+)
+function Toggle({ on, onChange, label }: { on: boolean; onChange: (value: boolean) => void; label: string }) {
+    return (
+        <label
+            onClick={() => onChange(!on)}
+            style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', userSelect: 'none', fontFamily: 'var(--font-mono)', fontSize: '13px', color: on ? 'var(--accent)' : 'var(--text2)' }}
+        >
+            <span style={{
+                display: 'inline-flex', alignItems: 'center',
+                width: '44px', height: '24px', borderRadius: '12px', flexShrink: 0, position: 'relative',
+                background: on ? 'var(--accent)' : 'var(--border2)',
+                border: `2px solid ${on ? 'var(--accent)' : 'var(--text3)'}`,
+                transition: 'background 0.2s, border-color 0.2s',
+            }}>
+                <span style={{
+                    position: 'absolute', width: '16px', height: '16px', borderRadius: '50%',
+                    background: on ? '#000' : 'var(--text2)',
+                    left: on ? '22px' : '2px',
+                    transition: 'left 0.2s',
+                }} />
+            </span>
+            {label}
+        </label>
+    )
+}
 
 export default function LobbyPage() {
     const navigate = useNavigate()
@@ -18,6 +44,7 @@ export default function LobbyPage() {
     // Ліміти кімнати визначає сервер (за VIP того, хто її створив)
     const [roomIsVip, setRoomIsVip] = useState(false)
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
+    const [adultContent, setAdultContent] = useState(false)
     const [errorMsg, setErrorMsg] = useState('')
     const [disconnected, setDisconnected] = useState(false)
 
@@ -75,8 +102,9 @@ export default function LobbyPage() {
         })
 
         // Хост почав гру — всі переходять на /game
-        socket.on('START_GAME', ({ disaster }: { disaster: string }) => {
+        socket.on('START_GAME', ({ disaster, bunker }: { disaster: string; bunker: Bunker }) => {
             useGameStore.getState().setDisaster(disaster)
+            useGameStore.getState().setBunker(bunker)
             navigate('/game')
         })
 
@@ -126,35 +154,17 @@ export default function LobbyPage() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' }}>
                             {/* Тоглер здібностей — тільки для преміум хоста */}
                             {roomIsVip ? (
-                                <label
-                                    onClick={() => setAbilitiesEnabled(v => !v)}
-                                    style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', userSelect: 'none', fontFamily: 'var(--font-mono)', fontSize: '13px', color: abilitiesEnabled ? 'var(--accent)' : 'var(--text2)' }}
-                                >
-                                    <span style={{
-                                        display: 'inline-flex', alignItems: 'center',
-                                        width: '44px', height: '24px', borderRadius: '12px', flexShrink: 0, position: 'relative',
-                                        background: abilitiesEnabled ? 'var(--accent)' : 'var(--border2)',
-                                        border: `2px solid ${abilitiesEnabled ? 'var(--accent)' : 'var(--text3)'}`,
-                                        transition: 'background 0.2s, border-color 0.2s',
-                                    }}>
-                                        <span style={{
-                                            position: 'absolute', width: '16px', height: '16px', borderRadius: '50%',
-                                            background: abilitiesEnabled ? '#000' : 'var(--text2)',
-                                            left: abilitiesEnabled ? '22px' : '2px',
-                                            transition: 'left 0.2s',
-                                        }} />
-                                    </span>
-                                    ★ Режим здібностей
-                                </label>
+                                <Toggle on={abilitiesEnabled} onChange={setAbilitiesEnabled} label="★ Режим здібностей" />
                             ) : (
                                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: '4px', padding: '4px 10px' }}>
                                     ★ Режим здібностей — тільки преміум
                                 </div>
                             )}
+                            <Toggle on={adultContent} onChange={setAdultContent} label="Карти 18+" />
                             <button
                                 className="btn sm"
                                 disabled={playerList.length < 4}
-                                onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false })}
+                                onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false, adultContent })}
                                 title={playerList.length < 4 ? 'Потрібно мінімум 4 гравці' : ''}
                             >
                                 Почати гру

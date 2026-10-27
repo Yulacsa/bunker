@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Player } from '../types'
+import type { Bunker, Player } from '../types'
 
 type GameStore = {
     myId: string        // стабільний id гравця від сервера (WHOAMI), не socket.id
@@ -10,6 +10,7 @@ type GameStore = {
     isVip: boolean
     players: Record<string, Player>
     disaster: string
+    bunker: Bunker | null
 
     setMyId: (id: string) => void
     setRoomCode: (code: string) => void
@@ -18,6 +19,7 @@ type GameStore = {
     setIsVip: (value: boolean) => void
     setPlayers: (players: Record<string, Player>) => void
     setDisaster: (disaster: string) => void
+    setBunker: (bunker: Bunker | null) => void
 }
 
 export const useGameStore = create<GameStore>()(
@@ -30,6 +32,7 @@ export const useGameStore = create<GameStore>()(
             isVip: false,
             players: {},
             disaster: '',
+            bunker: null,
 
             setMyId: (id) => set({ myId: id }),
             setRoomCode: (code) => set({ roomCode: code }),
@@ -38,6 +41,7 @@ export const useGameStore = create<GameStore>()(
             setIsVip: (value) => set({ isVip: value }),
             setPlayers: (players) => set({ players }),
             setDisaster: (disaster) => set({ disaster }),
+            setBunker: (bunker) => set({ bunker }),
         }),
         {
             name: 'bunker-game-store',

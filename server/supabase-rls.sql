@@ -22,6 +22,13 @@ revoke all on table public.rooms from anon, authenticated;
 --    Або, якщо вона точно ніде більше не використовується, просто видали:
 -- drop table public.rooms;
 
+-- 3. Преміум за id акаунта, а не лише за email (щоб зміна email не забирала преміум)
+--    і номер платежу Stripe (щоб при поверненні грошей знайти покупку).
+--    Сервер працює і без цих колонок, але тоді преміум прив'язаний тільки до email.
+alter table public.vip_users add column if not exists user_id uuid references auth.users(id) on delete set null;
+alter table public.vip_users add column if not exists payment_intent text;
+create index if not exists vip_users_user_id_idx on public.vip_users(user_id);
+
 -- Перевірка: має повернути rowsecurity = true для обох таблиць
 select tablename, rowsecurity from pg_tables
 where schemaname = 'public' and tablename in ('vip_users', 'rooms');

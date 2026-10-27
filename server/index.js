@@ -31,19 +31,65 @@ async function getUserFromToken(token) {
     return data.user
 }
 
-async function checkVipServer(email) {
-    if (!email) return false
-    const normalized = email.toLowerCase()
-    if (OWNER_EMAILS.includes(normalized)) return true
+async function findActiveVipRow(column, value) {
     const { data, error } = await supabaseAdmin
         .from('vip_users')
-        .select('is_active, expires_at')
-        .eq('email', normalized)
+        .select('is_active, expires_at, user_id')
+        .eq(column, value)
         .eq('is_active', true)
-        .maybeSingle()
-    if (error || !data) return false
-    if (data.expires_at && new Date(data.expires_at) < new Date()) return false
+        .limit(1)
+    if (error) return { row: null, error }
+    return { row: data?.[0] ?? null, error: null }
+}
+
+// VIP шукаємо за id акаунта (переживе зміну email). Старі покупки, записані лише за email,
+// теж рахуються — і при першій перевірці до них дописується user_id
+async function checkVipServer(user) {
+    if (!user?.email) return false
+    const email = user.email.toLowerCase()
+    if (OWNER_EMAILS.includes(email)) return true
+
+    let row = null
+    if (user.id) {
+        const byId = await findActiveVipRow('user_id', user.id)
+        row = byId.row
+        // byId.error — найімовірніше, колонки user_id ще немає (SQL-міграцію не запущено)
+    }
+    if (!row) {
+        const byEmail = await findActiveVipRow('email', email)
+        row = byEmail.row
+        if (row && user.id && !row.user_id) {
+            await supabaseAdmin.from('vip_users').update({ user_id: user.id }).eq('email', email).is('user_id', null)
+        }
+    }
+    if (!row) return false
+    if (row.expires_at && new Date(row.expires_at) < new Date()) return false
     return true
+}
+
+// Записуємо покупку. Якщо міграцію з user_id ще не запущено — пишемо як раніше, лише email
+async function activateVip({ email, userId, paymentIntent }) {
+    const full = { email, user_id: userId || null, payment_intent: paymentIntent || null, is_active: true, expires_at: null }
+    let { error } = await supabaseAdmin.from('vip_users').upsert(full, { onConflict: 'email' })
+    if (error) {
+        console.warn('VIP upsert with user_id failed, falling back to email only:', error.message)
+        ;({ error } = await supabaseAdmin.from('vip_users').upsert({ email, is_active: true, expires_at: null }, { onConflict: 'email' }))
+    }
+    return error
+}
+
+// ===== ОБМЕЖЕННЯ ЧАСТОТИ ЗАПИТІВ =====
+// Простий лічильник у памʼяті: не більше max запитів за windowMs з однієї адреси
+function rateLimit({ windowMs, max }) {
+    const hits = new Map()
+    setInterval(() => hits.clear(), windowMs).unref()
+    return (req, res, next) => {
+        const key = req.ip
+        const count = (hits.get(key) || 0) + 1
+        hits.set(key, count)
+        if (count > max) return res.status(429).json({ error: 'Забагато запитів — спробуй трохи пізніше' })
+        next()
+    }
 }
 
 const app = express()
@@ -63,18 +109,36 @@ app.post('/api/webhook', express.raw({ type: 'application/json', limit: '1mb' })
     try {
         // async_payment_succeeded — для способів оплати, де гроші приходять пізніше
         const isCompleted = event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded'
-        const session = event.data.object
-        if (isCompleted && session.payment_status === 'paid') {
+        if (isCompleted && event.data.object.payment_status === 'paid') {
+            const session = event.data.object
             const email = session.customer_email || session.customer_details?.email
             if (email) {
-                const { error } = await supabaseAdmin
-                    .from('vip_users')
-                    .upsert({ email: email.toLowerCase(), is_active: true, expires_at: null }, { onConflict: 'email' })
+                const error = await activateVip({
+                    email: email.toLowerCase(),
+                    userId: session.client_reference_id,
+                    paymentIntent: session.payment_intent,
+                })
                 if (error) {
                     console.error('Supabase upsert error:', error)
                     return res.status(500).send('DB error') // Stripe повторить webhook
                 }
                 console.log('Premium activated for:', email)
+            }
+        }
+
+        // Повне повернення грошей — забираємо преміум
+        if (event.type === 'charge.refunded' && event.data.object.refunded) {
+            const paymentIntent = event.data.object.payment_intent
+            const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntent, limit: 1 })
+            const session = sessions.data[0]
+            const email = (session?.customer_email || session?.customer_details?.email || '').toLowerCase()
+            if (email) {
+                const { error } = await supabaseAdmin.from('vip_users').update({ is_active: false }).eq('email', email)
+                if (error) {
+                    console.error('Supabase refund update error:', error)
+                    return res.status(500).send('DB error')
+                }
+                console.log('Premium revoked after refund for:', email)
             }
         }
     } catch (err) {
@@ -86,17 +150,20 @@ app.post('/api/webhook', express.raw({ type: 'application/json', limit: '1mb' })
 })
 
 // ===== JSON middleware для решти API =====
+// На хостингу за проксі (Render, Railway…) задай TRUST_PROXY=1, щоб req.ip був адресою гравця.
+// Без проксі не вмикай — інакше заголовок X-Forwarded-For можна підробити і обійти ліміт
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY))
 app.use(express.json({ limit: '10kb' }))
 
 // ===== СТАТУС ПОТОЧНОГО КОРИСТУВАЧА (VIP) =====
 // Клієнт більше не читає vip_users сам — питає сервер
-app.get('/api/me', async (req, res) => {
+app.get('/api/me', rateLimit({ windowMs: 60 * 1000, max: 60 }), async (req, res) => {
     const auth = req.headers.authorization || ''
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
     try {
         const user = await getUserFromToken(token)
         if (!user) return res.status(401).json({ error: 'Потрібно увійти в акаунт' })
-        res.json({ email: user.email, isVip: await checkVipServer(user.email) })
+        res.json({ email: user.email, isVip: await checkVipServer(user) })
     } catch (err) {
         console.error('/api/me error:', err)
         res.status(500).json({ error: 'Помилка сервера' })
@@ -105,7 +172,7 @@ app.get('/api/me', async (req, res) => {
 
 // ===== CREATE CHECKOUT SESSION =====
 // Email беремо тільки з перевіреного токена, а не з тіла запиту
-app.post('/api/create-checkout-session', async (req, res) => {
+app.post('/api/create-checkout-session', rateLimit({ windowMs: 60 * 1000, max: 10 }), async (req, res) => {
     const auth = req.headers.authorization || ''
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
 
@@ -113,7 +180,7 @@ app.post('/api/create-checkout-session', async (req, res) => {
         const user = await getUserFromToken(token)
         if (!user?.email) return res.status(401).json({ error: 'Потрібно увійти в акаунт' })
 
-        if (await checkVipServer(user.email)) {
+        if (await checkVipServer(user)) {
             return res.status(400).json({ error: 'Преміум вже активний' })
         }
 
@@ -151,7 +218,7 @@ io.use(async (socket, next) => {
         socket.data.playerId = `${user.id}:${tabId}`
         socket.data.userId = user.id
         socket.data.email = user.email
-        socket.data.isVip = await checkVipServer(user.email)
+        socket.data.isVip = await checkVipServer(user)
         next()
     } catch (err) {
         console.error('Socket auth error:', err)
@@ -209,6 +276,56 @@ const DISASTERS = [
 ]
 
 const CATEGORIES = ['Вік', 'Професія', 'Здоровя', 'Хобі', 'Багаж', 'Факт']
+
+// Карти 18+ — потрапляють у гру, тільки якщо хост увімкнув режим 18+
+const ADULT_CARDS = new Set([
+    'Стриптизер', 'Проститутка', 'Інвентар для сексу',
+    'Колекціонування пікантних фото', 'Написання еротичних оповідань', 'Відкриті стосунки як філософія',
+])
+
+// Колода категорії для конкретної кімнати (з урахуванням режиму 18+)
+function cardPool(room, cat) {
+    return room.adultContent ? POOL[cat] : POOL[cat].filter(v => !ADULT_CARDS.has(v))
+}
+
+// ===== КАРТКА БУНКЕРА =====
+// Від неї залежить, хто корисний: лікар цінніший, якщо в бункері немає медпункту
+const BUNKER_AREAS = ['30 м²', '45 м²', '60 м²', '80 м²', '120 м²', '200 м²']
+const BUNKER_STAY = ['6 місяців', '1 рік', '2 роки', '3 роки', '5 років', '10 років']
+const BUNKER_SUPPLIES = [
+    'Їжі на половину терміну', 'Їжі на весь термін', 'Їжі вдосталь, але немає води',
+    'Тільки консерви і сухпайки', 'Запасів майже немає', 'Їжі й води з надлишком',
+]
+const BUNKER_ROOMS = [
+    'Медпункт', 'Майстерня з інструментами', 'Теплиця', 'Радіорубка', 'Збройова кімната',
+    'Бібліотека', 'Хімічна лабораторія', 'Спортзал', 'Генераторна', 'Система фільтрації води',
+    'Кухня з запасом спецій', 'Дитяча кімната', 'Тир', 'Склад одягу', 'Кінозал',
+]
+// Загроза відкривається в кінці: група обговорює, чи переживе її такий склад бункера
+const THREATS = [
+    'Мародери намагаються прорватися всередину',
+    'Спалах невідомої хвороби в бункері',
+    'Зламався генератор — 3 доби без світла й тепла',
+    'Отруїлась частина запасів води',
+    'Тріщина в стіні — радіація просочується всередину',
+    'Хтось у бункері втратив глузд і став небезпечним',
+    'Пожежа на складі',
+    'Народження дитини без лікаря поруч',
+    'Нашестя щурів у харчовому складі',
+    'Сигнал по радіо: інші вцілілі кличуть на допомогу',
+    'Затоплення нижнього рівня',
+    'Конфлікт за лідерство розколов групу',
+]
+
+function generateBunker() {
+    const rooms = shuffle(BUNKER_ROOMS).slice(0, 3)
+    return {
+        area: getRandom(BUNKER_AREAS),
+        stay: getRandom(BUNKER_STAY),
+        supplies: getRandom(BUNKER_SUPPLIES),
+        rooms,
+    }
+}
 
 // ===== ЗДІБНОСТІ =====
 const ABILITY_POOL = {
@@ -305,7 +422,11 @@ const MAX_NAME_LENGTH = 20
 const LOBBY_RECONNECT_MS = 30 * 1000     // скільки чекаємо гравця після розриву в лобі
 const GAME_RECONNECT_MS = 2 * 60 * 1000  // ... і під час гри
 const PENDING_DECISION_MS = 30 * 1000    // час на вибір при перенаправленні / перевиборах
-const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // без 0/O, 1/I
+const MAX_ROOMS = 2000                   // захист памʼяті сервера від спаму кімнатами
+const MAX_ROOMS_PER_MINUTE = 5           // нових кімнат на один акаунт
+const SOCKET_EVENTS_MAX = 40             // подій від одного сокета...
+const SOCKET_EVENTS_WINDOW_MS = 10 * 1000 // ...за 10 секунд
+const ROOM_CODE_ALPHABET ='ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // без 0/O, 1/I
 
 // ===== ЗБЕРЕЖЕННЯ КІМНАТ НА ДИСК =====
 // Щоб перезапуск сервера не обривав ігри: стан пишемо у файл і читаємо при старті
@@ -350,7 +471,7 @@ function loadRooms() {
     }
     for (const [code, saved] of Object.entries(data)) {
         if (!isValidRoomCode(code) || !saved?.players) continue
-        const room = { ...saved, blockedVoters: new Set(saved.blockedVoters || []), timers: {} }
+        const room = { ...saved, blockedVoters: new Set(saved.blockedVoters || []), timers: {}, readyVoters: saved.readyVoters || {} }
         rooms.set(code, room)
         // Після перезапуску всі вважаються відключеними, поки не повернуться
         for (const playerId of Object.keys(room.players)) markDisconnected(code, room, playerId)
@@ -504,6 +625,7 @@ function createRoom(roomCode, hostId, hostName, isVip) {
         tiedCandidates: [],
         roundLog: [],
         revealsThisRound: {},
+        readyVoters: {},
         pendingEliminatedId: null,
         pendingRedirectData: null,
         timers: {},
@@ -558,6 +680,7 @@ function removePlayer(roomCode, room, playerId) {
 
     if (endGameIfTooFewAlive(roomCode, room)) return
     if (room.phase === 'vote') tryResolveVote(roomCode, room)
+    else checkReadyToVote(roomCode, room)
     scheduleSave()
 }
 
@@ -574,6 +697,7 @@ function markDisconnected(roomCode, room, playerId) {
     })
     // Голосування не чекає на тих, хто відключився
     if (room.phase === 'vote') tryResolveVote(roomCode, room)
+    else checkReadyToVote(roomCode, room)
     scheduleSave()
 }
 
@@ -586,6 +710,33 @@ function markConnected(socket, roomCode, room, playerId) {
         io.to(roomCode).emit('PLAYERS_UPDATE', room.players)
     }
 }
+
+// Виходимо з усіх інших кімнат — інакше один гравець "висить" у десятках кімнат
+function leaveOtherRooms(socket, keepCode) {
+    const me = socket.data.playerId
+    for (const [code, room] of [...rooms]) {
+        if (code !== keepCode && room.players[me]) {
+            socket.leave(code)
+            removePlayer(code, room, me)
+        }
+    }
+}
+
+const roomCreations = new Map() // userId → час останніх створень кімнат
+function allowRoomCreation(userId) {
+    const now = Date.now()
+    const recent = (roomCreations.get(userId) || []).filter(t => now - t < 60 * 1000)
+    if (recent.length >= MAX_ROOMS_PER_MINUTE) return false
+    recent.push(now)
+    roomCreations.set(userId, recent)
+    return true
+}
+setInterval(() => {
+    const now = Date.now()
+    for (const [userId, times] of roomCreations) {
+        if (times.every(t => now - t >= 60 * 1000)) roomCreations.delete(userId)
+    }
+}, 60 * 1000).unref()
 
 // Додаємо гравця в лобі з перевіркою фази, ліміту та імені
 function joinRoom(socket, roomCode, room, playerName) {
@@ -611,10 +762,41 @@ function joinRoom(socket, roomCode, room, playerName) {
         socket.emit('JOIN_ERROR', { message: 'Це імʼя вже зайняте в кімнаті' })
         return
     }
+    leaveOtherRooms(socket, roomCode) // гравець може бути лише в одній кімнаті
     room.players[me] = { id: me, name: playerName, isHost: false, alive: true, connected: true }
     socket.join(roomCode)
     socket.emit('ROOM_INFO', roomInfo(roomCode, room))
     io.to(roomCode).emit('PLAYERS_UPDATE', room.players)
+}
+
+// ===== ГОТОВНІСТЬ ДО ГОЛОСУВАННЯ =====
+function getReadyStatus(room) {
+    const eligible = Object.values(room.players).filter(p => p.alive && p.connected)
+    const readyIds = eligible.filter(p => room.readyVoters[p.id]).map(p => p.id)
+    return { readyIds, needed: Math.floor(eligible.length / 2) + 1 }
+}
+
+// Після кожної зміни (натиснули "Готовий", хтось вийшов чи відключився) — може, вже більшість
+function checkReadyToVote(roomCode, room) {
+    if (room.phase !== 'game' || room.pendingEliminatedId || room.pendingRedirectData) return
+    const status = getReadyStatus(room)
+    if (status.readyIds.length > 0 && status.readyIds.length >= status.needed) {
+        startVote(roomCode, room)
+        return
+    }
+    io.to(roomCode).emit('READY_UPDATE', status)
+}
+
+function startVote(roomCode, room) {
+    room.phase = 'vote'
+    room.votes = {}
+    room.readyVoters = {}
+    // Повідомляємо заблокованих гравців
+    for (const blockedId of room.blockedVoters) {
+        io.to(playerChannel(blockedId)).emit('VOTE_BLOCKED')
+    }
+    io.to(roomCode).emit('VOTE_STARTED', { tiedCandidates: room.tiedCandidates || [] })
+    tryResolveVote(roomCode, room)
 }
 
 // ===== ГОЛОСУВАННЯ =====
@@ -888,6 +1070,7 @@ function processElimination(roomCode, room, eliminatedId, { roundAlreadyAdvanced
         gameOver,
         survivors: gameOver ? room.finalResult.survivors : [],
         roundLog: gameOver ? room.roundLog : undefined,
+        threat: gameOver ? room.finalResult.threat : undefined,
         voteBreakdown,
         abilityEvents,
     })
@@ -911,6 +1094,8 @@ function markGameEnded(room) {
     room.finalResult = {
         survivors: Object.values(room.players).filter(p => p.alive).map(p => p.name),
         roundLog: room.roundLog,
+        threat: getRandom(THREATS),
+        bunker: room.bunker,
     }
 }
 
@@ -927,6 +1112,7 @@ function endGameIfTooFewAlive(roomCode, room) {
         round: room.round,
         gameOver: true,
         survivors: room.finalResult.survivors,
+        threat: room.finalResult.threat,
         roundLog: room.roundLog,
         voteBreakdown: [],
         abilityEvents: [],
@@ -939,10 +1125,21 @@ io.on('connection', (socket) => {
     socket.join(playerChannel(me))
     socket.emit('WHOAMI', { playerId: me, isVip: !!socket.data.isVip })
 
+    // Ліміт подій: звичайна гра — кілька дій на хвилину, тож 40 за 10 секунд з головою
+    let eventCount = 0
+    let warned = false
+    const resetCounter = setInterval(() => { eventCount = 0; warned = false }, SOCKET_EVENTS_WINDOW_MS)
+    socket.on('disconnect', () => clearInterval(resetCounter))
+
     // Обгортка: перевіряє, що payload — об'єкт, і ловить будь-яку помилку,
     // щоб один кривий запит не зупинив весь сервер
     const on = (event, handler) => {
         socket.on(event, async (payload) => {
+            if (++eventCount > SOCKET_EVENTS_MAX) {
+                if (!warned) socket.emit('ACTION_ERROR', { message: 'Забагато дій — зачекай кілька секунд' })
+                warned = true
+                return
+            }
             try {
                 const data = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}
                 await handler(data)
@@ -960,8 +1157,18 @@ io.on('connection', (socket) => {
             socket.emit('JOIN_ERROR', { message: 'Введіть імʼя' })
             return
         }
+        // Не більше кількох нових кімнат на акаунт за хвилину і загальна межа на сервер
+        if (!allowRoomCreation(socket.data.userId)) {
+            socket.emit('JOIN_ERROR', { message: 'Забагато нових кімнат — спробуй за хвилину' })
+            return
+        }
+        if (rooms.size >= MAX_ROOMS) {
+            socket.emit('JOIN_ERROR', { message: 'Сервер переповнений — спробуй пізніше' })
+            return
+        }
         // Перевіряємо VIP саме зараз — преміум, куплений після підключення, теж врахується
-        socket.data.isVip = await checkVipServer(socket.data.email)
+        socket.data.isVip = await checkVipServer({ id: socket.data.userId, email: socket.data.email })
+        leaveOtherRooms(socket, null) // гравець може бути лише в одній кімнаті
         const roomCode = generateRoomCode()
         const room = createRoom(roomCode, me, name, socket.data.isVip)
         socket.join(roomCode)
@@ -985,7 +1192,7 @@ io.on('connection', (socket) => {
         removePlayer(roomCode, room, me)
     })
 
-    on('START_GAME', ({ roomCode, abilitiesEnabled }) => {
+    on('START_GAME', ({ roomCode, abilitiesEnabled, adultContent }) => {
         const room = getRoom(roomCode)
         if (!room || room.hostId !== me) return
         if (room.phase !== 'lobby') return
@@ -994,14 +1201,18 @@ io.on('connection', (socket) => {
             return
         }
 
+        // Режим 18+ — вибір хоста, за замовчуванням вимкнений
+        room.adultContent = adultContent === true
+
         // Генеруємо картки без дублікатів
         const usedPerCategory = {}
         for (const playerId of Object.keys(room.players)) {
             const cards = {}
             for (const cat of CATEGORIES) {
                 if (!usedPerCategory[cat]) usedPerCategory[cat] = new Set()
-                const available = POOL[cat].filter(v => !usedPerCategory[cat].has(v))
-                const pool = available.length > 0 ? available : POOL[cat]
+                const deck = cardPool(room, cat)
+                const available = deck.filter(v => !usedPerCategory[cat].has(v))
+                const pool = available.length > 0 ? available : deck
                 const value = getRandom(pool)
                 cards[cat] = value
                 usedPerCategory[cat].add(value)
@@ -1023,15 +1234,18 @@ io.on('connection', (socket) => {
         room.blockedRevealNext = null
         room.blockedRevealCurrent = null
         room.disaster = getRandom(DISASTERS)
+        room.bunker = generateBunker()
         room.votes = {}
         room.tiedCandidates = []
         room.abilityEvents = []
         room.pendingEliminatedId = null
         room.pendingRedirectData = null
+        room.readyVoters = {}
+        room.finalResult = null
         resetAbilityEffects(room)
         resetRevealCounts(room)
 
-        io.to(roomCode).emit('START_GAME', { disaster: room.disaster })
+        io.to(roomCode).emit('START_GAME', { disaster: room.disaster, bunker: room.bunker })
     })
 
     // Повний стан гри — і для першого входу на /game, і для повернення після оновлення сторінки
@@ -1053,6 +1267,7 @@ io.on('connection', (socket) => {
             abilitiesEnabled: room.abilitiesEnabled,
             blockedReveal: room.blockedRevealCurrent === me,
             disaster: room.disaster,
+            bunker: room.bunker,
             phase: room.phase,
             tiedCandidates: room.tiedCandidates,
             myVote: room.votes[me] || '',
@@ -1061,6 +1276,7 @@ io.on('connection', (socket) => {
                 ? { voted: eligible.filter(p => room.votes[p.id]).length, total: eligible.length }
                 : null,
             myRevealedThisRound: room.revealsThisRound[me] || [],
+            ready: getReadyStatus(room),
             redirectChoices: room.pendingRedirectData?.activatorId === me
                 ? room.pendingRedirectData.voters.map(id => ({ id, name: room.players[id]?.name }))
                 : [],
@@ -1269,8 +1485,9 @@ io.on('connection', (socket) => {
             case 'reassign_fact':
             case 'reassign_hobby': {
                 const cat = ability.reassignCat
-                const available = POOL[cat].filter(v => v !== room.cards[me][cat])
-                room.cards[me][cat] = getRandom(available.length > 0 ? available : POOL[cat])
+                const deck = cardPool(room, cat)
+                const available = deck.filter(v => v !== room.cards[me][cat])
+                room.cards[me][cat] = getRandom(available.length > 0 ? available : deck)
                 io.to(playerChannel(me)).emit('MY_CARDS_UPDATE', { myCards: room.cards[me] })
                 break
             }
@@ -1351,20 +1568,17 @@ io.on('connection', (socket) => {
         declineRevote(roomCode, room)
     })
 
-    on('START_VOTE', ({ roomCode }) => {
+    // Голосування стартує, коли більшість живих гравців натиснула "Готовий" —
+    // один гравець більше не може зірвати обговорення
+    on('TOGGLE_READY', ({ roomCode }) => {
         const room = getRoom(roomCode)
         if (!room || room.phase !== 'game') return
         if (!isAlivePlayer(room, me)) return
         // Поки чекаємо рішення про перевибори / перенаправлення — нове голосування не почати
         if (room.pendingEliminatedId || room.pendingRedirectData) return
-        room.phase = 'vote'
-        room.votes = {}
-        // Повідомляємо заблокованих гравців
-        for (const blockedId of room.blockedVoters) {
-            io.to(playerChannel(blockedId)).emit('VOTE_BLOCKED')
-        }
-        io.to(roomCode).emit('VOTE_STARTED', { tiedCandidates: room.tiedCandidates || [] })
-        tryResolveVote(roomCode, room)
+        if (room.readyVoters[me]) delete room.readyVoters[me]
+        else room.readyVoters[me] = true
+        checkReadyToVote(roomCode, room)
     })
 
     on('VOTE', ({ roomCode, targetId }) => {
@@ -1412,6 +1626,7 @@ io.on('connection', (socket) => {
         room.tiedCandidates = []
         room.roundLog = []
         room.finalResult = null
+        room.readyVoters = {}
         resetAbilityEffects(room)
         resetRevealCounts(room)
         io.to(roomCode).emit('GAME_RESTARTED')

@@ -23,6 +23,14 @@ export type AbilityCard = {
     reassignCat?: string
 }
 
+// Картка бункера: від неї залежить, які навички гравців корисні
+export type Bunker = {
+    area: string
+    stay: string
+    supplies: string
+    rooms: string[]
+}
+
 export type GamePhase = 'lobby' | 'game' | 'vote' | 'ended'
 
 export type CardCategory = 'Вік' | 'Професія' | 'Здоровя' | 'Хобі' | 'Багаж' | 'Факт'

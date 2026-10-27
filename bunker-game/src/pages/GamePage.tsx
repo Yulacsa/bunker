@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useGameStore } from '../store/gameStore'
 import socket from '../lib/socket'
-import type { Player, CardCategory, AbilityCard } from '../types'
+import type { Player, CardCategory, AbilityCard, Bunker } from '../types'
 
 type RevealedCards = Record<string, Partial<Record<CardCategory, string>>>
 
@@ -16,10 +16,29 @@ const CAT_LABEL: Record<string, string> = {
 }
 const CATEGORIES: CardCategory[] = ['Вік', 'Професія', 'Здоровя', 'Хобі', 'Багаж', 'Факт']
 
+// Що є в бункері — від цього залежить, чиї навички потрібні
+function BunkerInfo({ bunker }: { bunker: Bunker }) {
+    const item = (label: string, value: string) => (
+        <span style={{ whiteSpace: 'nowrap' }}>
+            <span style={{ color: 'var(--text3)' }}>{label}: </span>{value}
+        </span>
+    )
+    return (
+        <div style={{ background: 'var(--surface2)', borderBottom: '1px solid var(--border)', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text2)', padding: '6px 12px', display: 'flex', flexWrap: 'wrap', gap: '6px 16px', justifyContent: 'center' }}>
+            <span style={{ color: 'var(--accent)' }}>🏚 БУНКЕР</span>
+            {item('Площа', bunker.area)}
+            {item('Сидіти', bunker.stay)}
+            {item('Запаси', bunker.supplies)}
+            {item('Є', bunker.rooms.join(', '))}
+        </div>
+    )
+}
+
 export default function GamePage() {
     const navigate = useNavigate()
     const roomCode = useGameStore(s => s.roomCode)
     const disaster = useGameStore(s => s.disaster)
+    const bunker = useGameStore(s => s.bunker)
     const myId = useGameStore(s => s.myId)
     const notifIdRef = useRef(0)
 
@@ -63,6 +82,8 @@ export default function GamePage() {
     const [showNewLobbyConfirm, setShowNewLobbyConfirm] = useState(false)
     const [tiedCandidates, setTiedCandidates] = useState<string[]>([])
     const [disconnected, setDisconnected] = useState(false)
+    // Хто готовий почати голосування і скільки треба (більшість живих)
+    const [ready, setReady] = useState<{ readyIds: string[]; needed: number } | null>(null)
 
     // Результат раунду (оверлей)
     const [roundResult, setRoundResult] = useState<{
@@ -78,6 +99,7 @@ export default function GamePage() {
         finalTie?: boolean
         tiedNames?: string[]
         roundLog?: { round: number; eliminatedName: string }[]
+        threat?: string
     } | null>(null)
 
     useEffect(() => {
@@ -111,12 +133,15 @@ export default function GamePage() {
             setRedirectChoices(s.redirectChoices ?? [])
             setRevoteAvailable(!!s.revoteAvailable)
             if (s.disaster) useGameStore.getState().setDisaster(s.disaster)
+            if (s.bunker) useGameStore.getState().setBunker(s.bunker)
+            setReady(s.ready ?? null)
             // Гра вже закінчилась (наприклад, оновили сторінку на фінальному екрані)
             if (s.finalResult) {
                 setRoundResult({
                     tie: false, gameOver: true,
                     survivors: s.finalResult.survivors,
                     roundLog: s.finalResult.roundLog,
+                    threat: s.finalResult.threat,
                     allRevealedCards: s.revealedCards,
                     allPlayers: s.players,
                 })
@@ -159,9 +184,14 @@ export default function GamePage() {
             setVoteCount(null)
             setTiedCandidates(payload?.tiedCandidates || [])
             setRoundResult(null) // закриваємо оверлей нічиї якщо відкритий
+            setReady(null)
         })
 
-        socket.on('ROUND_RESULT', ({ tie, finalTie, tiedNames, eliminatedName, eliminatedCards, players, revealedCards, round, gameOver, survivors, revoteAvailable: rv, voteBreakdown, abilityEvents, roundLog }) => {
+        socket.on('READY_UPDATE', (status: { readyIds: string[]; needed: number }) => {
+            setReady(status)
+        })
+
+        socket.on('ROUND_RESULT', ({ tie, finalTie, tiedNames, eliminatedName, eliminatedCards, players, revealedCards, round, gameOver, survivors, revoteAvailable: rv, voteBreakdown, abilityEvents, roundLog, threat }) => {
             setPlayers(players)
             setRevealedCards(revealedCards)
             setRound(round)
@@ -179,7 +209,8 @@ export default function GamePage() {
             setRevoteAvailable(!!rv)
             setRevoteSelectCard(false)
             setRedirectChoices([])
-            setRoundResult({ tie, finalTie, tiedNames, eliminatedName, eliminatedCards, gameOver, survivors, allRevealedCards: revealedCards, allPlayers: players, voteBreakdown, abilityEvents, roundLog })
+            setReady(null)
+            setRoundResult({ tie, finalTie, tiedNames, eliminatedName, eliminatedCards, gameOver, survivors, allRevealedCards: revealedCards, allPlayers: players, voteBreakdown, abilityEvents, roundLog, threat })
         })
 
         socket.on('VOTE_COUNT', ({ voted, total }: { voted: number; total: number }) => {
@@ -244,6 +275,7 @@ export default function GamePage() {
             socket.off('GAME_STARTED')
             socket.off('CARD_REVEALED')
             socket.off('VOTE_STARTED')
+            socket.off('READY_UPDATE')
             socket.off('ROUND_RESULT')
             socket.off('VOTE_COUNT')
             socket.off('MY_CARDS_UPDATE')
@@ -365,6 +397,7 @@ export default function GamePage() {
     const me = players[myId]
     const amAlive = me?.alive ?? true
     const amHost = me?.isHost ?? false
+    const amReady = !!ready?.readyIds.includes(myId)
 
     const totalPlayers = Object.keys(players).length
     const maxRevealsThisRound = (round === 1 && totalPlayers >= 4 && totalPlayers <= 5) ? 2 : 1
@@ -423,6 +456,9 @@ export default function GamePage() {
                 </div>
             )}
 
+            {/* КАРТКА БУНКЕРА */}
+            {bunker && <BunkerInfo bunker={bunker} />}
+
             {disconnected && (
                 <div style={{ background: 'var(--surface2)', color: 'var(--text2)', fontFamily: 'var(--font-mono)', fontSize: '11px', textAlign: 'center', padding: '6px' }}>
                     Звʼязок із сервером втрачено — перепідключаємось...
@@ -454,10 +490,14 @@ export default function GamePage() {
                     {phase === 'game' && amAlive && (
                         <button
                             className="btn sm"
-                            style={{ borderColor: 'var(--red2)', color: 'var(--red2)' }}
-                            onClick={() => socket.emit('START_VOTE', { roomCode })}
+                            style={amReady
+                                ? { background: 'var(--red2)', borderColor: 'var(--red2)', color: '#000' }
+                                : { borderColor: 'var(--red2)', color: 'var(--red2)' }}
+                            onClick={() => socket.emit('TOGGLE_READY', { roomCode })}
+                            title="Голосування почнеться, коли готова більшість живих гравців"
                         >
-                            Почати голосування
+                            {amReady ? '✓ Готовий' : 'Готовий до голосування'}
+                            {ready && ` (${ready.readyIds.length}/${ready.needed})`}
                         </button>
                     )}
                     {phase === 'game' && amAlive && (
@@ -845,6 +885,19 @@ export default function GamePage() {
                                         <div key={name} style={{ background: 'var(--surface)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '8px 16px', fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--accent)' }}>{name}</div>
                                     ))}
                                 </div>
+                                {roundResult.threat && (
+                                    <div style={{ width: '100%', border: '1px solid var(--red2)', borderRadius: '4px', padding: '12px 14px', marginBottom: '16px', background: 'rgba(0,0,0,0.25)' }}>
+                                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--red2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '6px' }}>
+                                            ⚠ Загроза в бункері
+                                        </div>
+                                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--text)', marginBottom: '8px' }}>
+                                            {roundResult.threat}
+                                        </div>
+                                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)', lineHeight: 1.5 }}>
+                                            Подивіться на карти тих, хто вижив, і на бункер. Чи впорається така команда? Обговоріть разом!
+                                        </div>
+                                    </div>
+                                )}
                                 {roundResult.roundLog && roundResult.roundLog.length > 0 && (
                                     <div style={{ width: '100%', marginBottom: '16px' }}>
                                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '8px' }}>
@@ -946,18 +999,13 @@ export default function GamePage() {
                                     </div>
                                 )}
 
-                                {roundResult.finalTie ? (
-                                    // Після фінальної нічиї — кожен закриває сам
-                                    <button className="btn" onClick={() => setRoundResult(null)}>Зрозуміло</button>
-                                ) : amHost ? (
-                                    <button className="btn" onClick={() => socket.emit('START_VOTE', { roomCode })}>
-                                        Почати повторне голосування
-                                    </button>
-                                ) : (
-                                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)', padding: '10px 0' }}>
-                                        Чекаємо поки хост почне повторне голосування...
+                                {!roundResult.finalTie && (
+                                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)', marginBottom: '10px' }}>
+                                        Кандидати можуть виправдатись. Повторне голосування почнеться, коли більшість натисне «Готовий до голосування».
                                     </div>
                                 )}
+                                {/* Кожен закриває сам; голосування стартує через кнопку готовності */}
+                                <button className="btn" onClick={() => setRoundResult(null)}>Зрозуміло</button>
                             </>
                         ) : (
                             <>
