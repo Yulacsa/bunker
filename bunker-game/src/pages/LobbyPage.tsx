@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useGameStore } from '../store/gameStore'
 import socket from '../lib/socket'
 import { inviteLink, shareOrCopy } from '../lib/share'
 import RulesModal, { RulesButton } from '../components/RulesModal'
+import { createCheckoutSession, getMe, formatPrice } from '../lib/api'
+import type { Price } from '../lib/api'
 import type { Bunker, Player } from '../types'
 
 const FREE_MAX = 8 // ліміт безкоштовної кімнати до відповіді сервера (ROOM_INFO)
@@ -62,6 +64,13 @@ export default function LobbyPage() {
     const [showRules, setShowRules] = useState(false)
     const [disconnected, setDisconnected] = useState(false)
 
+    // Розширення кімнати преміумом прямо з лобі
+    const [searchParams] = useSearchParams()
+    const payment = searchParams.get('payment')
+    const [fullAttempt, setFullAttempt] = useState('') // імʼя того, хто не зміг зайти
+    const [price, setPrice] = useState<Price | null>(null)
+    const [buying, setBuying] = useState(false)
+
     useEffect(() => {
         const store = useGameStore.getState()
         if (!store.playerName || (!store.roomCode && !store.isHost)) {
@@ -116,6 +125,8 @@ export default function LobbyPage() {
             navigate('/home')
         })
 
+        socket.on('ROOM_FULL_ATTEMPT', ({ name }: { name: string }) => setFullAttempt(name))
+
         socket.on('ACTION_ERROR', ({ message }: { message: string }) => {
             setErrorMsg(message)
         })
@@ -137,6 +148,7 @@ export default function LobbyPage() {
             socket.off('PLAYERS_UPDATE')
             socket.off('JOIN_ERROR')
             socket.off('ACTION_ERROR')
+            socket.off('ROOM_FULL_ATTEMPT')
             socket.off('START_GAME')
         }
     }, [navigate])
@@ -159,6 +171,45 @@ export default function LobbyPage() {
     const maxSlots = roomIsVip ? Math.min(maxPlayers, Math.max(8, playerList.length + 2)) : maxPlayers
     const slots = Math.max(maxSlots, playerList.length)
     const limitLabel = maxPlayers
+
+    // Хост безкоштовної кімнати може розширити її преміумом, коли місць забракло
+    const canUpgrade = amHost && !roomIsVip
+    const showUpgrade = canUpgrade && (playerList.length >= maxPlayers || !!fullAttempt || payment === 'success' || payment === 'cancel')
+
+    useEffect(() => {
+        if (!showUpgrade || price) return
+        getMe().then(me => setPrice(me.price)).catch(() => {})
+    }, [showUpgrade, price])
+
+    // Повернулись з оплати: Stripe повідомляє сервер не миттєво — перепитуємо кожні 3 с до хвилини
+    useEffect(() => {
+        if (payment !== 'success' || !canUpgrade || !roomCode) return
+        socket.emit('REFRESH_VIP', { roomCode })
+        let attempts = 0
+        const timer = setInterval(() => {
+            socket.emit('REFRESH_VIP', { roomCode })
+            if (++attempts >= 20) clearInterval(timer)
+        }, 3000)
+        return () => clearInterval(timer)
+    }, [payment, canUpgrade, roomCode])
+
+    async function expandRoom() {
+        setBuying(true)
+        setErrorMsg('')
+        try {
+            // Преміум уже куплено (наприклад, в іншій вкладці) — платити вдруге не треба
+            if ((await getMe()).isVip) {
+                socket.emit('REFRESH_VIP', { roomCode })
+                setBuying(false)
+                return
+            }
+            socket.emit('GOING_TO_PAY', { roomCode })
+            window.location.href = await createCheckoutSession('lobby')
+        } catch (err) {
+            setErrorMsg(err instanceof Error ? err.message : 'Помилка оплати')
+            setBuying(false)
+        }
+    }
 
     return (
         <div className="screen" style={{ justifyContent: 'flex-start', padding: '20px 16px' }}>
@@ -195,7 +246,7 @@ export default function LobbyPage() {
                                     ★ Режим здібностей — тільки преміум
                                 </div>
                             )}
-                            <Toggle on={adultContent} onChange={setAdultContent} label="Карти 18+" hint="Додає дорослі професії, хобі й багаж" />
+                            <Toggle on={adultContent} onChange={setAdultContent} label="Карти 18+" hint="Додає дорослі карти, а також важкі теми: насильство, наркотики, алкоголь" />
                             <Toggle on={tieLottery} onChange={setTieLottery} label="Друга нічия: жереб" hint={tieLottery ? 'Після двох нічиїх поспіль вибуває випадковий кандидат' : 'Після двох нічиїх поспіль ніхто не вибуває'} />
                             <button
                                 className="btn sm"
@@ -258,6 +309,24 @@ export default function LobbyPage() {
                     </span>
                 )}
             </div>
+
+            {showUpgrade && (
+                <div role="status" style={{ marginTop: '12px', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 12px', textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', lineHeight: 1.6 }}>
+                    {payment === 'success' ? (
+                        <div style={{ color: 'var(--accent)' }}>Оплата пройшла — розширюємо кімнату, зачекай кілька секунд…</div>
+                    ) : (
+                        <>
+                            {fullAttempt && <div style={{ color: 'var(--text)' }}>{fullAttempt} хотів(-ла) зайти, але місць немає</div>}
+                            {payment === 'cancel' && <div>Оплату скасовано — кімната лишилась безкоштовною</div>}
+                            <div>★ Преміум розширить кімнату до 30 гравців і відкриє режим здібностей</div>
+                            <button className="btn sm" style={{ marginTop: '6px' }} onClick={expandRoom} disabled={buying}>
+                                {buying ? 'Відкриваємо оплату…' : `Розширити кімнату${price ? ` — ${formatPrice(price)}` : ''}`}
+                            </button>
+                            <div style={{ color: 'var(--text3)', marginTop: '4px' }}>Гравці зачекають у лобі, поки ти оплачуєш</div>
+                        </>
+                    )}
+                </div>
+            )}
 
             <div style={{ marginTop: '12px', textAlign: 'center' }}>
                 <button className="btn sm grey" onClick={leaveRoom}>← Вийти</button>

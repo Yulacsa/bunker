@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { GamePhase, ReadyStatus } from '../../game/data'
+import type { AbilityStats, GamePhase, ReadyStatus } from '../../game/data'
 import { RulesButton } from '../RulesModal'
 
 type Props = {
@@ -19,6 +19,8 @@ type Props = {
     onNewLobby: () => void
     onLeave: () => void
     onRules: () => void
+    // Лише в режимі здібностей
+    abilityStats: AbilityStats | null
 }
 
 // Шапка гри: цифри партії, головна кнопка «Готовий» і меню «⋯» з рідкісними діями
@@ -43,6 +45,12 @@ export default function GameHeader(props: Props) {
             {stat('Вижити має', <>{props.targetSurvivors} <span style={{ fontSize: '12px', color: 'var(--text3)' }}>з {props.totalPlayers}</span></>)}
             {divider}
             {stat('Живих', props.aliveCount, 'var(--green)')}
+            {props.abilityStats && props.abilityStats.total > 0 && (
+                <>
+                    {divider}
+                    {stat('★ Здібності', <>{props.abilityStats.total - props.abilityStats.used} <span style={{ fontSize: '12px', color: 'var(--text3)' }}>ще не використано з {props.abilityStats.total}</span></>, 'var(--accent)')}
+                </>
+            )}
 
             <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                 {/* Головна дія раунду — велика і помітна */}

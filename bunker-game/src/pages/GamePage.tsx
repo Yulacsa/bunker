@@ -5,8 +5,9 @@ import socket from '../lib/socket'
 import { shareOrCopy } from '../lib/share'
 import type { Player, CardCategory, AbilityCard } from '../types'
 import { CATEGORIES } from '../game/data'
-import type { CardValues, GamePhase, JustRevealed, ReadyStatus, RevealedCards, RoundResult } from '../game/data'
+import type { AbilityStats, CardValues, GamePhase, JustRevealed, ReadyStatus, RevealedCards, RoundResult, Threat } from '../game/data'
 import BunkerInfo from '../components/game/BunkerInfo'
+import ThreatBanner from '../components/game/ThreatBanner'
 import ConfirmDialog from '../components/game/ConfirmDialog'
 import GameHeader from '../components/game/GameHeader'
 import Notifications from '../components/game/Notifications'
@@ -24,6 +25,8 @@ import MobileActionBar from '../components/game/MobileActionBar'
 import { getAttention } from '../lib/attention'
 import { useNotes } from '../game/notes'
 import type { Reaction } from '../game/notes'
+
+const CHANCE_TEXT = { high: 'високі', medium: 'середні', low: 'низькі' } as const
 
 type Confirm = 'surrender' | 'leave' | 'newLobby' | null
 
@@ -57,6 +60,11 @@ export default function GamePage() {
     // Здібності
     const [myAbility, setMyAbility] = useState<AbilityCard | null>(null)
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
+    const [abilityStats, setAbilityStats] = useState<AbilityStats | null>(null)
+
+    // Опис катастрофи і загроза (зʼявляється на середині гри)
+    const [disasterDesc, setDisasterDesc] = useState('')
+    const [threat, setThreat] = useState<Threat | null>(null)
     const [peekResult, setPeekResult] = useState<{ targetName: string; values: Record<string, string> } | null>(null)
     const [redirectChoices, setRedirectChoices] = useState<{ id: string; name: string }[]>([])
     const [revoteAvailable, setRevoteAvailable] = useState(false)
@@ -103,6 +111,9 @@ export default function GamePage() {
             setMyRevealedThisRound(revealedNow)
             setMyAbility(s.myAbility ?? null)
             setAbilitiesEnabled(!!s.abilitiesEnabled)
+            setAbilityStats(s.abilityStats ?? null)
+            setDisasterDesc(s.disasterDesc ?? '')
+            setThreat(s.threat ?? null)
             setIsBlockedReveal(!!s.blockedReveal)
             setPhase(s.phase === 'vote' ? 'vote' : 'game')
             setTiedCandidates(s.tiedCandidates ?? [])
@@ -122,6 +133,7 @@ export default function GamePage() {
                     survivors: s.finalResult.survivors,
                     roundLog: s.finalResult.roundLog,
                     threat: s.finalResult.threat,
+                    threatVerdict: s.finalResult.threatVerdict,
                     allRevealedCards: s.revealedCards,
                     allPlayers: s.players,
                 })
@@ -196,7 +208,8 @@ export default function GamePage() {
                 gameOver: r.gameOver, survivors: r.survivors,
                 allRevealedCards: r.revealedCards, allPlayers: r.players,
                 voteBreakdown: r.voteBreakdown, abilityEvents: r.abilityEvents,
-                roundLog: r.roundLog, threat: r.threat,
+                roundLog: r.roundLog, threat: r.threat, threatVerdict: r.threatVerdict,
+                eliminatedAbility: r.eliminatedAbility,
             })
         })
 
@@ -207,6 +220,11 @@ export default function GamePage() {
             setTimeout(() => setReactions(prev => prev.filter(x => x.id !== id)), 4000)
         })
 
+        socket.on('ABILITY_STATS', (st: AbilityStats) => setAbilityStats(st))
+        socket.on('THREAT_REVEALED', (t: Threat) => {
+            setThreat(t)
+            pushNotif(`⚠ Загроза в бункері: ${t.text}`)
+        })
         socket.on('VOTE_COUNT', (c: { voted: number; total: number }) => setVoteCount(c))
         socket.on('MY_CARDS_UPDATE', ({ myCards: mc }: { myCards: CardValues }) => setMyCards(mc))
         socket.on('REVEALED_CARDS_UPDATE', ({ revealedCards: rc }: { revealedCards: RevealedCards }) => setRevealedCards(rc))
@@ -240,7 +258,7 @@ export default function GamePage() {
             for (const ev of ['disconnect', 'ACTION_ERROR', 'MY_ABILITY_UPDATE', 'GAME_STARTED', 'CARD_REVEALED', 'VOTE_STARTED',
                 'READY_UPDATE', 'ROUND_RESULT', 'VOTE_COUNT', 'MY_CARDS_UPDATE', 'REVEALED_CARDS_UPDATE', 'ABILITY_USED',
                 'PEEK_RESULT', 'REDIRECT_CHOICE', 'REVOTE_AVAILABLE', 'REVEAL_BLOCKED', 'VOTE_BLOCKED', 'PLAYERS_UPDATE',
-                'ROOM_CLOSED', 'GAME_RESTARTED', 'REACTION']) {
+                'ROOM_CLOSED', 'GAME_RESTARTED', 'REACTION', 'ABILITY_STATS', 'THREAT_REVEALED']) {
                 socket.off(ev)
             }
         }
@@ -285,7 +303,7 @@ export default function GamePage() {
             disaster ? `Катастрофа: ${disaster}` : '',
             `У бункері: ${roundResult.survivors.join(', ')}`,
             ...(roundResult.roundLog ?? []).map(r => `Раунд ${r.round}: вибув(-ла) ${r.eliminatedName}`),
-            roundResult.threat ? `Загроза: ${roundResult.threat}. Чи вистоять?` : '',
+            roundResult.threat ? `Загроза: ${roundResult.threat}. ${roundResult.threatVerdict ? `Шанси впоратися: ${CHANCE_TEXT[roundResult.threatVerdict.chance]}` : 'Чи вистоять?'}` : '',
             'Зіграймо разом:',
         ].filter(Boolean)
         const result = await shareOrCopy(lines.join('\n'), window.location.origin)
@@ -384,8 +402,10 @@ export default function GamePage() {
             {disaster && (
                 <div style={{ background: 'var(--red2)', color: '#000', fontFamily: 'var(--font-mono)', fontSize: '12px', textAlign: 'center', padding: '6px', letterSpacing: '0.05em' }}>
                     ⚠ КАТАСТРОФА: {disaster}
+                    {disasterDesc && <div style={{ fontSize: '12px', letterSpacing: 0, marginTop: '2px', opacity: 0.85 }}>{disasterDesc}</div>}
                 </div>
             )}
+            {threat && !roundResult?.gameOver && <ThreatBanner threat={threat} />}
             {bunker && <BunkerInfo bunker={bunker} />}
             {disconnected && (
                 <div role="alert" style={{ background: 'var(--surface2)', color: 'var(--text2)', fontFamily: 'var(--font-mono)', fontSize: '12px', textAlign: 'center', padding: '6px' }}>
@@ -410,6 +430,7 @@ export default function GamePage() {
                 onNewLobby={() => setConfirm('newLobby')}
                 onLeave={() => setConfirm('leave')}
                 onRules={() => setShowRules(true)}
+                abilityStats={abilitiesEnabled ? abilityStats : null}
             />
 
             {showRules && <RulesModal onClose={() => setShowRules(false)} />}

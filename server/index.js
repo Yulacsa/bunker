@@ -8,6 +8,7 @@ const cors = require('cors')
 const crypto = require('crypto')
 const fs = require('fs')
 const { createClient } = require('@supabase/supabase-js')
+const { DISASTER_DESCRIPTIONS, THREATS } = require('./content')
 
 // ===== ПЕРЕВІРКА НАЛАШТУВАНЬ (.env) =====
 // Заглушки з шаблону (.env.example) або порожні значення вважаємо "не заповнено"
@@ -254,13 +255,15 @@ app.post('/api/create-checkout-session', rateLimit({ windowMs: 60 * 1000, max: 1
             return res.status(400).json({ error: 'Преміум вже активний' })
         }
 
+        // Хост купує преміум просто з лобі — повертаємо його назад у кімнату
+        const returnTo = req.body?.returnTo === 'lobby' ? 'lobby' : 'home'
         const session = await stripe.checkout.sessions.create({
             mode: 'payment',
             customer_email: user.email,
             client_reference_id: user.id,
             line_items: [{ price: process.env.STRIPE_PRICE_ID, quantity: 1 }],
-            success_url: `${process.env.FRONTEND_URL}/home?payment=success`,
-            cancel_url: `${process.env.FRONTEND_URL}/home?payment=cancel`,
+            success_url: `${process.env.FRONTEND_URL}/${returnTo}?payment=success`,
+            cancel_url: `${process.env.FRONTEND_URL}/${returnTo}?payment=cancel`,
         })
         res.json({ url: session.url })
     } catch (err) {
@@ -292,7 +295,7 @@ io.use(async (socket, next) => {
         // Підробити чужого гравця не вийде — у playerId входить перевірений user.id
         const tabId = socket.handshake.auth?.tabId
         if (typeof tabId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(tabId)) return next(new Error('bad_tab'))
-        socket.data.playerId = `${user.id}:${tabId}`
+        socket.data.playerId = opaquePlayerId(user.id, tabId)
         socket.data.userId = user.id
         socket.data.email = user.email
         socket.data.isVip = await checkVipServer(user)
@@ -365,10 +368,29 @@ const DISASTERS = [
 
 const CATEGORIES = ['Вік', 'Професія', 'Здоровя', 'Хобі', 'Багаж', 'Факт']
 
-// Карти 18+ — потрапляють у гру, тільки якщо хост увімкнув режим 18+
+// Карти 18+ — потрапляють у гру, тільки якщо хост увімкнув режим 18+.
+// Сюди ж — насильство, наркотики й жорсткі злочини, щоб без 18+ гра була мʼякою
 const ADULT_CARDS = new Set([
+    // сексуальне
     'Стриптизер', 'Проститутка', 'Інвентар для сексу',
     'Колекціонування пікантних фото', 'Написання еротичних оповідань', 'Відкриті стосунки як філософія',
+    // насильство, наркотики, залежності
+    'Маніяк', 'Тримав/ла в підвалі людей', 'Пережив/ла насильство', 'Продавав наркотики в школі',
+    'Ніколи не був тверезим', 'Алкоголік який не визнає проблему',
+])
+
+// Явні плюси для бункера. Кожен гравець отримує хоча б один — у Здоровʼї або у Факті,
+// інакше персонаж «мертвий» з першого раунду і сперечатися йому нема чим
+const GOOD_HEALTH = new Set([
+    'Абсолютно здоровий', 'Відмінна фізична форма', 'Надзвичайна витривалість', 'Сильний імунітет',
+    'Може довго не їсти', 'Добре бачить у темряві', 'Ідеальна памʼять', 'Висока стресостійкість', 'Швидке загоювання ран',
+])
+const GOOD_FACTS = new Set([
+    'Геній', 'IQ 160', 'Лідер', 'Фотографічна памʼять', 'Двомовний', 'Військовий досвід', 'Пережив катастрофу',
+    'Командний гравець', 'Знає розташування ще одного бункеру', 'Вміє орієнтуватися по зірках', 'Довідка про всі вакцини',
+    'Розуміється в медикаментах', 'Спас людину з пожежі', 'Закінчив школу з червоним дипломом', 'Вундеркінд',
+    'Знає азбуку Морзе', 'Пройшов курс виживання в лісі', 'Знає як очистити воду підручними засобами', 'Колишній санітар',
+    'Знає мову жестів', 'Провів 30 днів на самоті в лісі', 'Вміє готувати з нічого', 'Знає як зламувати замки',
 ])
 
 // Колода категорії для конкретної кімнати (з урахуванням режиму 18+)
@@ -389,22 +411,6 @@ const BUNKER_ROOMS = [
     'Бібліотека', 'Хімічна лабораторія', 'Спортзал', 'Генераторна', 'Система фільтрації води',
     'Кухня з запасом спецій', 'Дитяча кімната', 'Тир', 'Склад одягу', 'Кінозал',
 ]
-// Загроза відкривається в кінці: група обговорює, чи переживе її такий склад бункера
-const THREATS = [
-    'Мародери намагаються прорватися всередину',
-    'Спалах невідомої хвороби в бункері',
-    'Зламався генератор — 3 доби без світла й тепла',
-    'Отруїлась частина запасів води',
-    'Тріщина в стіні — радіація просочується всередину',
-    'Хтось у бункері втратив глузд і став небезпечним',
-    'Пожежа на складі',
-    'Народження дитини без лікаря поруч',
-    'Нашестя щурів у харчовому складі',
-    'Сигнал по радіо: інші вцілілі кличуть на допомогу',
-    'Затоплення нижнього рівня',
-    'Конфлікт за лідерство розколов групу',
-]
-
 function generateBunker() {
     const rooms = shuffle(BUNKER_ROOMS).slice(0, 3)
     return {
@@ -420,7 +426,7 @@ const ABILITY_POOL = {
     'Підглядання': [
         { id: 'spy_health', category: 'Підглядання', name: 'Підглядання: Здоровʼя', desc: 'Таємно побачити Здоровʼя обраного гравця', timing: 'game', target: 'player', peekCat: 'Здоровя' },
         { id: 'spy_age',    category: 'Підглядання', name: 'Підглядання: Вік',       desc: 'Таємно побачити Вік обраного гравця',        timing: 'game', target: 'player', peekCat: 'Вік' },
-        { id: 'spy_all',    category: 'Підглядання', name: 'Підглядання: Всі',       desc: 'Таємно побачити всі закриті карти обраного гравця', timing: 'game', target: 'player' },
+        { id: 'spy_all',    category: 'Підглядання', name: 'Підглядання: Дві',       desc: 'Таємно побачити дві випадкові закриті карти обраного гравця', timing: 'game', target: 'player' },
     ],
     'Розкриття': [
         { id: 'reveal_health',   category: 'Розкриття', name: 'Розкриття: Здоровʼя', desc: 'Відкрити Здоровʼя обраного гравця для всіх', timing: 'game', target: 'player', revealCat: 'Здоровя' },
@@ -436,7 +442,7 @@ const ABILITY_POOL = {
     ],
     'Обмін': [
         { id: 'swap_one',         category: 'Обмін', name: 'Обмін: Одна карта',     desc: 'Поміняй одну свою закриту карту з закритою картою обраного гравця (всі бачать категорію)',   timing: 'game', target: 'player_category' },
-        { id: 'swap_all',         category: 'Обмін', name: 'Обмін: Всі карти',      desc: 'Поміняй всі свої картки з усіма картками обраного гравця (всі бачать обмін)',                timing: 'game', target: 'player' },
+        { id: 'swap_all',         category: 'Обмін', name: 'Обмін: Всі закриті',      desc: 'Поміняй усі свої закриті картки з закритими картками обраного гравця (відкрите лишається як є)',                timing: 'game', target: 'player' },
         { id: 'swap_health_two',  category: 'Обмін', name: 'Обмін: Здоровʼя двох', desc: 'Примусово поміняй Здоровʼя двох обраних гравців (обидва мають мати категорію закритою)',    timing: 'game', target: 'two_players', swapCat: 'Здоровя' },
         { id: 'swap_baggage_two', category: 'Обмін', name: 'Обмін: Багаж двох',     desc: 'Примусово поміняй Багаж двох обраних гравців (обидва мають мати категорію закритою)',       timing: 'game', target: 'two_players', swapCat: 'Багаж' },
         { id: 'swap_hobby_two',   category: 'Обмін', name: 'Обмін: Хобі двох',      desc: 'Примусово поміняй Хобі двох обраних гравців (обидва мають мати категорію закритою)',        timing: 'game', target: 'two_players', swapCat: 'Хобі' },
@@ -446,7 +452,7 @@ const ABILITY_POOL = {
         { id: 'block_reveal', category: 'Блокування', name: 'Блокування: Розкриття',  desc: 'Обраний гравець не може відкривати картки наступного раунду',        timing: 'game', target: 'player' },
     ],
     'Вето': [
-        { id: 'veto_cancel',   category: 'Вето', name: 'Вето: Скасування',     desc: 'Скасуй результат голосування — нічия замість виключення',                              timing: 'game',             target: 'none' },
+        { id: 'veto_cancel',   category: 'Вето', name: 'Вето: Скасування',     desc: 'Скасуй результат голосування — нічия замість виключення. Усі дізнаються, що ти застосував(-ла) вето',                              timing: 'game',             target: 'none' },
         { id: 'veto_redirect', category: 'Вето', name: 'Вето: Перенаправлення', desc: 'Перенаправ виключення: виходить той хто голосував за тебе (якщо кілька — ти обираєш)', timing: 'game',             target: 'none' },
         { id: 'veto_revote',   category: 'Вето', name: 'Вето: Перевибори',      desc: 'Якщо тебе виключили — відкрий одну закриту карту і вимагай повторне голосування',     timing: 'post_elimination', target: 'none' },
     ],
@@ -507,6 +513,7 @@ const FREE_MAX_PLAYERS = 8
 const VIP_MAX_PLAYERS = 30   // "необмежено" для гравців, але захист від спаму
 const MIN_PLAYERS = 4
 const MAX_NAME_LENGTH = 20
+const PAYMENT_GRACE_MS = 10 * 60 * 1000 // хост пішов на сторінку оплати — кімната його чекає
 const LOBBY_RECONNECT_MS = 30 * 1000     // скільки чекаємо гравця після розриву в лобі
 const GAME_RECONNECT_MS = 2 * 60 * 1000  // ... і під час гри
 const PENDING_DECISION_MS = 30 * 1000    // час на вибір при перенаправленні / перевиборах
@@ -588,6 +595,13 @@ function loadRooms() {
 // Кожен гравець має власну socket.io-кімнату — так повідомлення доходять
 // після перепідключення (у нового сокета інший socket.id, але той самий playerId)
 const playerChannel = (playerId) => `player:${playerId}`
+
+// Ідентифікатор гравця бачать усі в кімнаті — тому не показуємо в ньому Supabase UUID акаунта.
+// HMAC дає той самий id для того ж акаунта й вкладки (повернення після оновлення працює), але назад не розгортається
+const PLAYER_ID_SECRET = process.env.SUPABASE_SERVICE_ROLE_KEY
+function opaquePlayerId(userId, tabId) {
+    return crypto.createHmac('sha256', PLAYER_ID_SECRET).update(`${userId}:${tabId}`).digest('base64url').slice(0, 22)
+}
 
 // ===== ВАЛІДАЦІЯ ВХІДНИХ ДАНИХ =====
 function isValidRoomCode(code) {
@@ -711,6 +725,10 @@ function validateAbility(room, actorId, ability, { targetId, target2Id, category
         return 'В обох гравців ця карта має бути закрита'
     }
     if (ability.reassignCat && !isClosed(actorId, ability.reassignCat)) return 'Твоя карта вже відкрита'
+    if (ability.id === 'spy_all' && !CATEGORIES.some(cat => isClosed(targetId, cat))) return 'У гравця вже немає закритих карт'
+    if (ability.id === 'swap_all' && !CATEGORIES.some(cat => isClosed(actorId, cat) && isClosed(targetId, cat))) {
+        return 'Немає карт, закритих в обох — міняти нічого'
+    }
     if (ability.id === 'swap_one' && (!isClosed(actorId, category) || !isClosed(targetId, category))) {
         return 'Обидві карти мають бути закриті'
     }
@@ -720,6 +738,12 @@ function validateAbility(room, actorId, ability, { targetId, target2Id, category
         if (!isClosed(targetId, category)) return 'У гравця ця карта вже відкрита'
     }
     return null
+}
+
+// Скільки здібностей у грі і скільки вже використано — бачать усі (без того, у кого саме)
+function abilityStats(room) {
+    const all = Object.values(room.abilities || {})
+    return { total: all.length, used: all.filter(a => a.used).length }
 }
 
 function resetAbilityEffects(room) {
@@ -817,7 +841,8 @@ function markDisconnected(roomCode, room, playerId) {
     player.connected = false
     io.to(roomCode).emit('PLAYERS_UPDATE', room.players)
 
-    const graceMs = room.phase === 'lobby' ? LOBBY_RECONNECT_MS : GAME_RECONNECT_MS
+    const paying = room.phase === 'lobby' && room.payingPlayerId === playerId && Date.now() < (room.payingUntil || 0)
+    const graceMs = paying ? PAYMENT_GRACE_MS : room.phase === 'lobby' ? LOBBY_RECONNECT_MS : GAME_RECONNECT_MS
     setRoomTimer(room, `reconnect:${playerId}`, graceMs, () => {
         if (rooms.get(roomCode) === room) removePlayer(roomCode, room, playerId)
     })
@@ -880,7 +905,13 @@ function joinRoom(socket, roomCode, room, playerName) {
     }
     const limit = room.isVip ? VIP_MAX_PLAYERS : FREE_MAX_PLAYERS
     if (Object.keys(room.players).length >= limit) {
-        socket.emit('JOIN_ERROR', { message: `Кімната заповнена (максимум ${limit})` })
+        if (!room.isVip) {
+            socket.emit('JOIN_ERROR', { message: `Кімната заповнена (максимум ${limit}). Хост може розширити її до ${VIP_MAX_PLAYERS} з преміумом` })
+            // Хосту — підказка, що хтось не зміг зайти
+            io.to(playerChannel(room.hostId)).emit('ROOM_FULL_ATTEMPT', { name: playerName })
+        } else {
+            socket.emit('JOIN_ERROR', { message: `Кімната заповнена (максимум ${limit})` })
+        }
         return
     }
     const nameTaken = Object.values(room.players).some(p => p.name.toLowerCase() === playerName.toLowerCase())
@@ -1167,6 +1198,7 @@ function declineRevote(roomCode, room) {
     room.pendingEliminatedId = null
     clearRoomTimer(room, 'revote')
     if (room.abilities?.[pendingId]) room.abilities[pendingId].used = true
+    io.to(roomCode).emit('ABILITY_STATS', abilityStats(room))
     const voteBreakdown = room.pendingVoteBreakdown || []
     const abilityEvents = room.pendingAbilityEvents || []
     room.pendingVoteBreakdown = null
@@ -1200,11 +1232,14 @@ function processElimination(roomCode, room, eliminatedId, { voteBreakdown = [], 
 
     const gameOver = isGameOver(room)
     if (gameOver) markGameEnded(room)
+    else maybeRevealThreat(roomCode, room)
 
     io.to(roomCode).emit('ROUND_RESULT', {
         tie: false, eliminatedId,
         eliminatedName: room.players[eliminatedId].name,
         eliminatedCards: room.cards[eliminatedId],
+        // Здібність вибулого відкривається разом із картами (використана чи ні)
+        eliminatedAbility: room.abilities?.[eliminatedId] ? { name: room.abilities[eliminatedId].name, used: room.abilities[eliminatedId].used } : null,
         players: room.players,
         revealedCards: room.revealedCards,
         round: room.round,
@@ -1212,6 +1247,7 @@ function processElimination(roomCode, room, eliminatedId, { voteBreakdown = [], 
         survivors: gameOver ? room.finalResult.survivors : [],
         roundLog: gameOver ? room.roundLog : undefined,
         threat: gameOver ? room.finalResult.threat : undefined,
+        threatVerdict: gameOver ? room.finalResult.threatVerdict : undefined,
         voteBreakdown,
         abilityEvents,
     })
@@ -1235,9 +1271,39 @@ function markGameEnded(room) {
     room.finalResult = {
         survivors: Object.values(room.players).filter(p => p.alive).map(p => p.name),
         roundLog: room.roundLog,
-        threat: getRandom(THREATS),
+        threat: (room.threat || getRandom(THREATS)).text,
+        threatVerdict: threatVerdict(room),
         bunker: room.bunker,
     }
+}
+
+// Загроза відкривається, коли вибула половина тих, кому не судилося вижити
+function maybeRevealThreat(roomCode, room) {
+    if (room.threatRevealed || !room.threat) return
+    const total = room.startPlayerCount || Object.keys(room.players).length
+    const eliminated = Object.values(room.players).filter(p => !p.alive).length
+    const toEliminate = total - room.targetSurvivors
+    if (eliminated < Math.ceil(toEliminate / 2)) return
+    room.threatRevealed = true
+    io.to(roomCode).emit('THREAT_REVEALED', room.threat)
+}
+
+// Хто з тих, хто вижив (і що в бункері), допоможе впоратися із загрозою
+function threatVerdict(room) {
+    const helps = new Set(room.threat?.helps || [])
+    const matches = []
+    for (const p of Object.values(room.players)) {
+        if (!p.alive) continue
+        for (const cat of CATEGORIES) {
+            const card = room.cards[p.id]?.[cat]
+            if (card && helps.has(card)) matches.push({ who: p.name, what: card })
+        }
+    }
+    for (const r of room.bunker?.rooms || []) {
+        if (helps.has(r)) matches.push({ who: 'Бункер', what: r })
+    }
+    const chance = matches.length >= 3 ? 'high' : matches.length > 0 ? 'medium' : 'low'
+    return { matches, chance }
 }
 
 // Гравці вийшли самі і живих лишилось стільки, скільки має вижити — гра закінчена
@@ -1254,6 +1320,7 @@ function endGameIfTooFewAlive(roomCode, room) {
         gameOver: true,
         survivors: room.finalResult.survivors,
         threat: room.finalResult.threat,
+        threatVerdict: room.finalResult.threatVerdict,
         roundLog: room.roundLog,
         voteBreakdown: [],
         abilityEvents: [],
@@ -1355,6 +1422,25 @@ io.on('connection', (socket) => {
         removePlayer(roomCode, room, me)
     })
 
+    // Хост іде на сторінку оплати — кімната чекатиме його довше, ніж звичайне перепідключення
+    on('GOING_TO_PAY', ({ roomCode }) => {
+        const room = getRoom(roomCode)
+        if (!room || room.hostId !== me || room.phase !== 'lobby' || room.isVip) return
+        room.payingPlayerId = me
+        room.payingUntil = Date.now() + PAYMENT_GRACE_MS
+    })
+
+    // Хост купив преміум — перевіряємо і розширюємо кімнату
+    on('REFRESH_VIP', async ({ roomCode }) => {
+        const room = getRoom(roomCode)
+        if (!room || room.hostId !== me || room.phase !== 'lobby' || room.isVip) return
+        socket.data.isVip = await checkVipServer({ id: socket.data.userId, email: socket.data.email })
+        if (!socket.data.isVip || rooms.get(roomCode) !== room || room.hostId !== me) return
+        room.isVip = true
+        room.payingPlayerId = null
+        io.to(roomCode).emit('ROOM_INFO', roomInfo(roomCode, room))
+    })
+
     on('START_GAME', ({ roomCode, abilitiesEnabled, adultContent, tieRule }) => {
         const room = getRoom(roomCode)
         if (!room || room.hostId !== me) return
@@ -1382,6 +1468,15 @@ io.on('connection', (socket) => {
                 cards[cat] = value
                 usedPerCategory[cat].add(value)
             }
+            // Гарантуємо хоч один плюс: якщо і Здоровʼя, і Факт погані — міняємо Факт на корисний
+            if (!GOOD_HEALTH.has(cards['Здоровя']) && !GOOD_FACTS.has(cards['Факт'])) {
+                const goodFacts = cardPool(room, 'Факт').filter(f => GOOD_FACTS.has(f) && !usedPerCategory['Факт'].has(f))
+                if (goodFacts.length > 0) {
+                    usedPerCategory['Факт'].delete(cards['Факт'])
+                    cards['Факт'] = getRandom(goodFacts)
+                    usedPerCategory['Факт'].add(cards['Факт'])
+                }
+            }
             room.cards[playerId] = cards
             room.revealedCards[playerId] = { 'Професія': cards['Професія'] }
         }
@@ -1399,6 +1494,10 @@ io.on('connection', (socket) => {
         room.blockedRevealNext = null
         room.blockedRevealCurrent = null
         room.disaster = getRandom(DISASTERS)
+        // Загроза таємна до середини гри — клієнтам її не шлемо, щоб не підглянули в DevTools
+        room.threat = getRandom(THREATS)
+        room.threatRevealed = false
+        room.startPlayerCount = playerCount
         room.bunker = generateBunker()
         room.votes = {}
         room.tiedCandidates = []
@@ -1425,6 +1524,7 @@ io.on('connection', (socket) => {
         socket.emit('GAME_STARTED', {
             myCards: room.cards[me] || {},
             myAbility: room.abilities?.[me] || null,
+            abilityStats: abilityStats(room),
             players: room.players,
             revealedCards: room.revealedCards,
             targetSurvivors: room.targetSurvivors,
@@ -1432,6 +1532,8 @@ io.on('connection', (socket) => {
             abilitiesEnabled: room.abilitiesEnabled,
             blockedReveal: room.blockedRevealCurrent === me,
             disaster: room.disaster,
+            disasterDesc: DISASTER_DESCRIPTIONS[room.disaster] || '',
+            threat: room.threatRevealed ? room.threat : null,
             bunker: room.bunker,
             phase: room.phase,
             tiedCandidates: room.tiedCandidates,
@@ -1499,6 +1601,7 @@ io.on('connection', (socket) => {
 
         ability.used = true
         socket.emit('MY_ABILITY_UPDATE', { myAbility: ability })
+        io.to(roomCode).emit('ABILITY_STATS', abilityStats(room))
         const activatorName = room.players[me]?.name ?? ''
         const targetName = targetId ? room.players[targetId]?.name ?? '' : ''
 
@@ -1506,7 +1609,7 @@ io.on('connection', (socket) => {
         const isSilent = [
             'spy_health', 'spy_age', 'spy_all',
             'shield_votes', 'shield_double', 'shield_redirect',
-            'veto_cancel', 'veto_redirect',
+            'veto_redirect', // veto_cancel — публічна: усі бачать, що вето застосовано
             'block_vote', 'block_reveal',
             'reassign_health', 'reassign_baggage', 'reassign_fact', 'reassign_hobby',
         ].includes(ability.id)
@@ -1548,12 +1651,10 @@ io.on('connection', (socket) => {
                 break
             }
             case 'spy_all': {
+                // Дві випадкові закриті карти (усі одразу — надто сильно)
+                const closedCats = shuffle(CATEGORIES.filter(cat => !room.revealedCards[targetId]?.[cat])).slice(0, 2)
                 const closed = {}
-                for (const cat of CATEGORIES) {
-                    if (!room.revealedCards[targetId]?.[cat]) {
-                        closed[cat] = room.cards[targetId]?.[cat]
-                    }
-                }
+                for (const cat of closedCats) closed[cat] = room.cards[targetId]?.[cat]
                 socket.emit('PEEK_RESULT', { targetName, values: closed })
                 break
             }
@@ -1605,22 +1706,15 @@ io.on('connection', (socket) => {
                 break
             }
             case 'swap_all': {
-                const myCards = { ...room.cards[me] }
-                const theirCards = { ...room.cards[targetId] }
-                room.cards[me] = theirCards
-                room.cards[targetId] = myCards
-                // Відкриті карти теж оновлюємо
-                const myRevealed = { ...room.revealedCards[me] }
-                const theirRevealed = { ...room.revealedCards[targetId] }
-                room.revealedCards[me] = {}
-                room.revealedCards[targetId] = {}
+                // Міняємо лише те, що закрите в обох: відкрите вже всі бачили — воно лишається правдою
                 for (const cat of CATEGORIES) {
-                    if (myRevealed[cat]) room.revealedCards[me][cat] = theirCards[cat]
-                    if (theirRevealed[cat]) room.revealedCards[targetId][cat] = myCards[cat]
+                    if (room.revealedCards[me]?.[cat] || room.revealedCards[targetId]?.[cat]) continue
+                    const mine = room.cards[me][cat]
+                    room.cards[me][cat] = room.cards[targetId][cat]
+                    room.cards[targetId][cat] = mine
                 }
                 io.to(playerChannel(me)).emit('MY_CARDS_UPDATE', { myCards: room.cards[me] })
                 io.to(playerChannel(targetId)).emit('MY_CARDS_UPDATE', { myCards: room.cards[targetId] })
-                io.to(roomCode).emit('REVEALED_CARDS_UPDATE', { revealedCards: room.revealedCards })
                 break
             }
             case 'swap_health_two':
@@ -1683,6 +1777,7 @@ io.on('connection', (socket) => {
 
         ability.used = true
         socket.emit('MY_ABILITY_UPDATE', { myAbility: ability })
+        io.to(roomCode).emit('ABILITY_STATS', abilityStats(room))
         room.pendingEliminatedId = null
         room.pendingVoteBreakdown = null
         room.pendingAbilityEvents = null

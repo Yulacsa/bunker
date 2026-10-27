@@ -3,6 +3,11 @@ import type { AbilityEvent, RoundResult, VoteBreakdownEntry } from '../../game/d
 
 const sectionTitle = { fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '6px' } as const
 const line = { fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)' } as const
+const CHANCE = {
+    high: { label: 'високі', color: 'var(--accent)' },
+    medium: { label: 'середні', color: 'var(--text)' },
+    low: { label: 'низькі', color: 'var(--red2)' },
+} as const
 
 function VoteBreakdown({ items }: { items?: VoteBreakdownEntry[] }) {
     if (!items || items.length === 0) return null
@@ -70,9 +75,30 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, sh
                             <div style={{ width: '100%', border: '1px solid var(--red2)', borderRadius: '4px', padding: '12px 14px', marginBottom: '16px', background: 'rgba(0,0,0,0.25)' }}>
                                 <div style={{ ...sectionTitle, color: 'var(--red2)' }}>⚠ Загроза в бункері</div>
                                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--text)', marginBottom: '8px' }}>{result.threat}</div>
-                                <div style={{ ...line, color: 'var(--text3)', lineHeight: 1.5 }}>
-                                    Подивіться на карти тих, хто вижив, і на бункер. Чи впорається така команда? Обговоріть разом!
-                                </div>
+                                {result.threatVerdict ? (
+                                    <>
+                                        <div style={{ ...line, color: CHANCE[result.threatVerdict.chance].color, marginBottom: '6px' }}>
+                                            Шанси впоратися: {CHANCE[result.threatVerdict.chance].label}
+                                        </div>
+                                        {result.threatVerdict.matches.length > 0 ? (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '6px' }}>
+                                                {result.threatVerdict.matches.map((m, i) => (
+                                                    <div key={i} style={line}>
+                                                        <span style={{ color: 'var(--accent)' }}>{m.who}</span>
+                                                        <span style={{ color: 'var(--text3)' }}>: </span>{m.what}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div style={{ ...line, marginBottom: '6px' }}>Ні в кого з тих, хто вижив, немає того, що допомогло б</div>
+                                        )}
+                                        <div style={{ ...line, color: 'var(--text3)', lineHeight: 1.5 }}>Не згодні з вироком? Доведіть одне одному, хто б іще впорався!</div>
+                                    </>
+                                ) : (
+                                    <div style={{ ...line, color: 'var(--text3)', lineHeight: 1.5 }}>
+                                        Подивіться на карти тих, хто вижив, і на бункер. Чи впорається така команда? Обговоріть разом!
+                                    </div>
+                                )}
                             </div>
                         )}
                         {result.roundLog && result.roundLog.length > 0 && (
@@ -168,6 +194,11 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, sh
                         ) : (
                             // Гравець може повернутися через «Перевибори» — його карти поки таємні
                             <div style={{ ...line, marginBottom: '12px' }}>Карти відкриються, коли виключення стане остаточним</div>
+                        )}
+                        {result.eliminatedAbility && (
+                            <div style={{ ...line, color: 'var(--accent)', marginBottom: '12px' }}>
+                                ★ Мав(-ла) здібність: {result.eliminatedAbility.name}{result.eliminatedAbility.used ? ' (використана)' : ' — так і не використана'}
+                            </div>
                         )}
                         {revoteAvailable && (
                             <div style={{ ...line, color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '8px 12px', marginBottom: '12px' }}>

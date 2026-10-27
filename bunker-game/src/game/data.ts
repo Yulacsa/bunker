@@ -38,7 +38,18 @@ export type RoundResult = {
     tiedNames?: string[]
     roundLog?: RoundLogEntry[]
     threat?: string
+    threatVerdict?: ThreatVerdict
+    // Здібність вибулого — відкривається разом із його картами
+    eliminatedAbility?: { name: string; used: boolean } | null
 }
+
+// Загроза в бункері: відкривається на середині гри
+export type Threat = { text: string; helps: string[] }
+// Хто з тих, хто вижив (або що в бункері), допоможе з загрозою
+export type ThreatVerdict = { matches: { who: string; what: string }[]; chance: 'high' | 'medium' | 'low' }
+
+// Скільки здібностей у грі і скільки вже використано
+export type AbilityStats = { total: number; used: number }
 
 export type GamePhase = 'game' | 'vote'
 

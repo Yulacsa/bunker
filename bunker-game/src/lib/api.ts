@@ -37,8 +37,9 @@ export function formatPrice(price: Price): string {
     }).format(price.amount / 100)
 }
 
-// Email сервер бере з токена, тому тут його не передаємо
-export async function createCheckoutSession(): Promise<string> {
+// Email сервер бере з токена, тому тут його не передаємо.
+// returnTo: 'lobby' — після оплати хост повертається у свою кімнату
+export async function createCheckoutSession(returnTo: 'home' | 'lobby' = 'home'): Promise<string> {
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) throw new Error('Потрібно увійти в акаунт')
 
@@ -48,6 +49,7 @@ export async function createCheckoutSession(): Promise<string> {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${session.access_token}`,
         },
+        body: JSON.stringify({ returnTo }),
     })
     const data = await res.json()
     if (!res.ok) throw new Error(data.error || 'Помилка оплати')
