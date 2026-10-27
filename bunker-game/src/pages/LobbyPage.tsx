@@ -3,18 +3,23 @@ import { useNavigate } from 'react-router-dom'
 import { useGameStore } from '../store/gameStore'
 import socket from '../lib/socket'
 import { inviteLink, shareOrCopy } from '../lib/share'
+import RulesModal, { RulesButton } from '../components/RulesModal'
 import type { Bunker, Player } from '../types'
 
 const FREE_MAX = 8 // ліміт безкоштовної кімнати до відповіді сервера (ROOM_INFO)
 
 type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string }
 
-// Перемикач налаштувань кімнати (здібності, 18+)
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (value: boolean) => void; label: string }) {
+// Перемикач налаштувань кімнати (здібності, 18+, друга нічия) з коротким поясненням.
+// Справжня кнопка з role="switch" — працює з клавіатури й екранним читачем
+function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (value: boolean) => void; label: string; hint: string }) {
     return (
-        <label
+        <button
+            type="button"
+            role="switch"
+            aria-checked={on}
             onClick={() => onChange(!on)}
-            style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', userSelect: 'none', fontFamily: 'var(--font-mono)', fontSize: '13px', color: on ? 'var(--accent)' : 'var(--text2)' }}
+            style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', userSelect: 'none', fontFamily: 'var(--font-mono)', fontSize: '13px', color: on ? 'var(--accent)' : 'var(--text2)', background: 'none', border: 'none', padding: '4px 0', textAlign: 'left', maxWidth: '320px' }}
         >
             <span style={{
                 display: 'inline-flex', alignItems: 'center',
@@ -30,8 +35,11 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (value: boolea
                     transition: 'left 0.2s',
                 }} />
             </span>
-            {label}
-        </label>
+            <span>
+                {label}
+                <span style={{ display: 'block', fontSize: '12px', color: 'var(--text3)', marginTop: '2px' }}>{hint}</span>
+            </span>
+        </button>
     )
 }
 
@@ -51,6 +59,7 @@ export default function LobbyPage() {
     const [tieLottery, setTieLottery] = useState(false)
     const [errorMsg, setErrorMsg] = useState('')
     const [inviteStatus, setInviteStatus] = useState('')
+    const [showRules, setShowRules] = useState(false)
     const [disconnected, setDisconnected] = useState(false)
 
     useEffect(() => {
@@ -153,6 +162,7 @@ export default function LobbyPage() {
 
     return (
         <div className="screen" style={{ justifyContent: 'flex-start', padding: '20px 16px' }}>
+            {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
             <div className="lobby-header">
                 <div>
@@ -171,6 +181,7 @@ export default function LobbyPage() {
                 </div>
 
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <RulesButton onClick={() => setShowRules(true)} />
                     <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)' }}>
                         Гравців: {playerList.length} / {limitLabel}
                     </div>
@@ -178,14 +189,14 @@ export default function LobbyPage() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' }}>
                             {/* Тоглер здібностей — тільки для преміум хоста */}
                             {roomIsVip ? (
-                                <Toggle on={abilitiesEnabled} onChange={setAbilitiesEnabled} label="★ Режим здібностей" />
+                                <Toggle on={abilitiesEnabled} onChange={setAbilitiesEnabled} label="★ Режим здібностей" hint="Кільком гравцям дістанеться таємна спецкарта" />
                             ) : (
                                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: '4px', padding: '4px 10px' }}>
                                     ★ Режим здібностей — тільки преміум
                                 </div>
                             )}
-                            <Toggle on={adultContent} onChange={setAdultContent} label="Карти 18+" />
-                            <Toggle on={tieLottery} onChange={setTieLottery} label="Друга нічия: жереб" />
+                            <Toggle on={adultContent} onChange={setAdultContent} label="Карти 18+" hint="Додає дорослі професії, хобі й багаж" />
+                            <Toggle on={tieLottery} onChange={setTieLottery} label="Друга нічия: жереб" hint={tieLottery ? 'Після двох нічиїх поспіль вибуває випадковий кандидат' : 'Після двох нічиїх поспіль ніхто не вибуває'} />
                             <button
                                 className="btn sm"
                                 disabled={playerList.length < 4}

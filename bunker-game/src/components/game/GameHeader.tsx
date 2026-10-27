@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { GamePhase, ReadyStatus } from '../../game/data'
+import { RulesButton } from '../RulesModal'
 
 type Props = {
     roomCode: string
@@ -17,6 +18,7 @@ type Props = {
     onSurrender: () => void
     onNewLobby: () => void
     onLeave: () => void
+    onRules: () => void
 }
 
 // Шапка гри: цифри партії, головна кнопка «Готовий» і меню «⋯» з рідкісними діями
@@ -60,6 +62,7 @@ export default function GameHeader(props: Props) {
                         Тебе вигнано — ти спостерігаєш
                     </span>
                 )}
+                <RulesButton onClick={props.onRules} />
                 {/* Рідкісні дії — в меню, щоб не натиснути випадково поруч із «Готовий» */}
                 <div className="more-menu">
                     <button

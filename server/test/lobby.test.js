@@ -91,6 +91,25 @@ test('старт: картка бункера, без здібностей у б
     assert.notEqual(otherTab.playerId, oldId, 'інша вкладка того самого акаунта — інший гравець')
 })
 
+test('реакції: лише дозволені емодзі й не частіше одної на 2 с', async () => {
+    const ps = []
+    for (let i = 50; i < 54; i++) ps.push(await connect(url, `t${i}`))
+    const code = await createRoom(ps[0], 'Р')
+    for (let i = 1; i < 4; i++) { ps[i].emit('JOIN_ROOM', { roomCode: code, playerName: `Р${i}` }); await wait(30) }
+    ps[0].emit('START_GAME', { roomCode: code })
+    await wait(150)
+
+    const got = []
+    ps[2].on('REACTION', r => got.push(r))
+    ps[1].emit('REACT', { roomCode: code, targetId: ps[0].playerId, emoji: '😂' })
+    ps[1].emit('REACT', { roomCode: code, targetId: ps[0].playerId, emoji: '🔥' })        // занадто швидко
+    ps[3].emit('REACT', { roomCode: code, targetId: ps[0].playerId, emoji: '<script>' })  // не з набору
+    ps[3].emit('REACT', { roomCode: code, targetId: 'нема-такого', emoji: '👍' })        // неіснуючий гравець
+    await wait(200)
+    assert.equal(got.length, 1)
+    assert.deepEqual(got[0], { fromName: 'Р1', targetId: ps[0].playerId, emoji: '😂' })
+})
+
 test('кінець гри: хроніка з 1-го раунду, загроза, далі дії не приймаються', async () => {
     const ps = []
     for (let i = 40; i < 44; i++) ps.push(await connect(url, `t${i}`))

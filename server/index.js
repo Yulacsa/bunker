@@ -514,6 +514,8 @@ const MAX_ROOMS = 2000                   // захист памʼяті серв
 const MAX_ROOMS_PER_MINUTE = 5           // нових кімнат на один акаунт
 const SOCKET_EVENTS_MAX = 40             // подій від одного сокета...
 const SOCKET_EVENTS_WINDOW_MS = 10 * 1000 // ...за 10 секунд
+const REACTIONS = ['😂', '🤨', '👍', '💀', '🔥', '🤥'] // дозволені реакції
+const REACTION_COOLDOWN_MS = 2000      // одна реакція на 2 с від гравця
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // без 0/O, 1/I
 const ROOM_CODE_LENGTH = 5               // 32^5 ≈ 33 млн кодів — перебором не вгадати
 const MAX_FAILED_JOINS = 10              // невдалих спроб ввести код...
@@ -1802,6 +1804,19 @@ io.on('connection', (socket) => {
         resetRevealCounts(room)
         io.to(roomCode).emit('GAME_RESTARTED')
         io.to(roomCode).emit('PLAYERS_UPDATE', room.players)
+    })
+
+    // Швидкі реакції на гравця: лише фіксовані емодзі (без тексту — нічого модерувати)
+    // і не частіше однієї на REACTION_COOLDOWN_MS від гравця. Нічого не зберігаємо
+    let lastReactionAt = 0
+    on('REACT', ({ roomCode, targetId, emoji }) => {
+        const room = getRoom(roomCode)
+        if (!room || room.phase === 'lobby' || !room.players[me]) return
+        if (!REACTIONS.includes(emoji) || !isAlivePlayer(room, targetId)) return
+        const now = Date.now()
+        if (now - lastReactionAt < REACTION_COOLDOWN_MS) return
+        lastReactionAt = now
+        io.to(roomCode).emit('REACTION', { fromName: room.players[me].name, targetId, emoji })
     })
 
     on('SURRENDER', ({ roomCode }) => {

@@ -5,6 +5,7 @@ import { createCheckoutSession, getMe, getVipStatus, formatPrice } from '../lib/
 import type { Price } from '../lib/api'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import { useGameStore } from '../store/gameStore'
+import RulesModal from '../components/RulesModal'
 
 const MAX_NAME_LENGTH = 20
 const FREE_MAX = 8 // як FREE_MAX_PLAYERS на сервері
@@ -26,6 +27,7 @@ export default function HomePage() {
     const paymentParam = searchParams.get('payment')
     const paymentStatus = paymentParam === 'success' || paymentParam === 'cancel' ? paymentParam : null
     const [buyLoading, setBuyLoading] = useState(false)
+    const [showRules, setShowRules] = useState(false)
 
     useEffect(() => {
         supabase.auth.getSession().then(({ data }) => {
@@ -194,6 +196,11 @@ export default function HomePage() {
                         }} />
 
                     </div>
+
+                    <button type="button" className="btn sm grey" style={{ width: '100%', marginTop: '12px' }} onClick={() => setShowRules(true)}>
+                        ? Як грати
+                    </button>
+                    {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
                     {/* Преміум — під кнопками гри, щоб не відволікати новачків від головного */}
                     {isVip ? (

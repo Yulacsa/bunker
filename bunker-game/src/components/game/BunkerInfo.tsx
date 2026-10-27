@@ -14,6 +14,9 @@ export default function BunkerInfo({ bunker }: { bunker: Bunker }) {
             {item('Сидіти', bunker.stay)}
             {item('Запаси', bunker.supplies)}
             {item('Є', bunker.rooms.join(', '))}
+            <span style={{ flexBasis: '100%', textAlign: 'center', color: 'var(--text3)' }}>
+                Доводь, чим ти корисний(-на) саме для цього бункера
+            </span>
         </div>
     )
 }

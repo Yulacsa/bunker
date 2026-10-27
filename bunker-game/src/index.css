@@ -623,3 +623,47 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
   .trait.just-revealed { animation: none; background: rgba(200,168,75,0.2); }
   * { transition: none !important; }
 }
+
+/* ===== РЕАКЦІЇ ===== */
+.reaction-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  padding: 2px 8px;
+  font-size: 16px;
+  animation: reaction-pop 0.3s ease-out;
+}
+@keyframes reaction-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .reaction-bubble { animation: none; } }
+
+/* ===== НИЖНЯ ПАНЕЛЬ НА ТЕЛЕФОНІ ===== */
+
+.mobile-bar { display: none; }
+
+@media (max-width: 768px) {
+  .mobile-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    position: sticky;
+    bottom: 0;
+    z-index: 90; /* під оверлеями (100) і сповіщеннями (200) */
+    background: var(--surface);
+    border-top: 1px solid var(--border2);
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    box-shadow: 0 -6px 18px rgba(0,0,0,0.5);
+  }
+  .mobile-bar .btn { flex: 1; width: auto; min-height: 48px; white-space: normal; }
+  .mobile-bar .btn.sm.grey { flex: 0 0 auto; }
+  .mobile-bar-note { flex: 1; text-align: center; font-family: var(--font-mono); font-size: 13px; color: var(--text2); }
+  /* «Готовий» на телефоні живе в нижній панелі, а не в шапці */
+  .bunker-info .ready-main { display: none; }
+  /* Сповіщення — над панеллю, а не під нею */
+  .notifications { bottom: 84px !important; }
+}

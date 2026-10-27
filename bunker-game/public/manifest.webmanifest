@@ -1,0 +1,13 @@
+{
+  "name": "БУНКЕР — гра на виживання",
+  "short_name": "БУНКЕР",
+  "description": "Онлайн-гра на виживання для компанії друзів",
+  "lang": "uk",
+  "start_url": "/home",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

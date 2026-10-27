@@ -18,6 +18,12 @@ import type { AbilityUse } from '../components/game/AbilityPanel'
 import VotePanel from '../components/game/VotePanel'
 import RoundResultOverlay from '../components/game/RoundResultOverlay'
 import { PeekOverlay, RedirectOverlay, RevoteOverlay } from '../components/game/AbilityOverlays'
+import PlayerExtras from '../components/game/PlayerExtras'
+import RulesModal from '../components/RulesModal'
+import MobileActionBar from '../components/game/MobileActionBar'
+import { getAttention } from '../lib/attention'
+import { useNotes } from '../game/notes'
+import type { Reaction } from '../game/notes'
 
 type Confirm = 'surrender' | 'leave' | 'newLobby' | null
 
@@ -29,6 +35,9 @@ export default function GamePage() {
     const bunker = useGameStore(s => s.bunker)
     const myId = useGameStore(s => s.myId)
     const notifIdRef = useRef(0)
+    const reactionIdRef = useRef(0)
+    // Мої нотатки про гравців — лише в цьому браузері
+    const { notes, updateNote } = useNotes(roomCode)
 
     const [loaded, setLoaded] = useState(false)
     const [players, setPlayers] = useState<Record<string, Player>>({})
@@ -65,6 +74,8 @@ export default function GamePage() {
     const [confirm, setConfirm] = useState<Confirm>(null)
     const [notifications, setNotifications] = useState<Notification[]>([])
     const [shareStatus, setShareStatus] = useState('')
+    const [reactions, setReactions] = useState<Reaction[]>([])
+    const [showRules, setShowRules] = useState(false)
     // Міняється на кожен новий стан від сервера — скидає внутрішній стан панелей (вибір картки, здібності)
     const [panelsKey, setPanelsKey] = useState(0)
 
@@ -150,6 +161,7 @@ export default function GamePage() {
             setTiedCandidates(payload?.tiedCandidates || [])
             setRoundResult(null) // закриваємо оверлей нічиї, якщо відкритий
             setReady(null)
+            getAttention('⚡ Голосування! — БУНКЕР')
         })
 
         socket.on('READY_UPDATE', (status: ReadyStatus) => setReady(status))
@@ -173,6 +185,11 @@ export default function GamePage() {
             // Новий раунд: ніхто не готовий; більшість — як на сервері (живі й підключені)
             const aliveNow = Object.values(r.players as Record<string, Player>).filter(p => p.alive && p.connected !== false).length
             setReady({ readyIds: [], needed: Math.floor(aliveNow / 2) + 1 })
+            if (r.eliminatedId && r.eliminatedId === useGameStore.getState().myId) {
+                getAttention('✗ Тебе виключили — БУНКЕР', [120, 60, 120])
+            } else if (r.gameOver) {
+                getAttention('🏁 Гру завершено — БУНКЕР')
+            }
             setRoundResult({
                 tie: r.tie, finalTie: r.finalTie, tiedNames: r.tiedNames,
                 eliminatedName: r.eliminatedName, eliminatedCards: r.eliminatedCards,
@@ -183,6 +200,13 @@ export default function GamePage() {
             })
         })
 
+        // Реакція когось на гравця — показуємо біля його картки 4 секунди
+        socket.on('REACTION', (r: Omit<Reaction, 'id'>) => {
+            const id = ++reactionIdRef.current
+            setReactions(prev => [...prev, { ...r, id }])
+            setTimeout(() => setReactions(prev => prev.filter(x => x.id !== id)), 4000)
+        })
+
         socket.on('VOTE_COUNT', (c: { voted: number; total: number }) => setVoteCount(c))
         socket.on('MY_CARDS_UPDATE', ({ myCards: mc }: { myCards: CardValues }) => setMyCards(mc))
         socket.on('REVEALED_CARDS_UPDATE', ({ revealedCards: rc }: { revealedCards: RevealedCards }) => setRevealedCards(rc))
@@ -190,8 +214,14 @@ export default function GamePage() {
             pushNotif(`${activatorName}: ${abilityName}`)
         })
         socket.on('PEEK_RESULT', (p: { targetName: string; values: Record<string, string> }) => setPeekResult(p))
-        socket.on('REDIRECT_CHOICE', ({ voters }: { voters: { id: string; name: string }[] }) => setRedirectChoices(voters))
-        socket.on('REVOTE_AVAILABLE', () => setRevoteAvailable(true))
+        socket.on('REDIRECT_CHOICE', ({ voters }: { voters: { id: string; name: string }[] }) => {
+            setRedirectChoices(voters)
+            getAttention('⏳ Твій вибір! — БУНКЕР', [200, 100, 200])
+        })
+        socket.on('REVOTE_AVAILABLE', () => {
+            setRevoteAvailable(true)
+            getAttention('⏳ Твій вибір! — БУНКЕР', [200, 100, 200])
+        })
         socket.on('REVEAL_BLOCKED', () => setIsBlockedReveal(true))
         socket.on('PLAYERS_UPDATE', (updated: Record<string, Player>) => setPlayers(updated))
         socket.on('VOTE_BLOCKED', () => setVoteBlocked(true))
@@ -210,7 +240,7 @@ export default function GamePage() {
             for (const ev of ['disconnect', 'ACTION_ERROR', 'MY_ABILITY_UPDATE', 'GAME_STARTED', 'CARD_REVEALED', 'VOTE_STARTED',
                 'READY_UPDATE', 'ROUND_RESULT', 'VOTE_COUNT', 'MY_CARDS_UPDATE', 'REVEALED_CARDS_UPDATE', 'ABILITY_USED',
                 'PEEK_RESULT', 'REDIRECT_CHOICE', 'REVOTE_AVAILABLE', 'REVEAL_BLOCKED', 'VOTE_BLOCKED', 'PLAYERS_UPDATE',
-                'ROOM_CLOSED', 'GAME_RESTARTED']) {
+                'ROOM_CLOSED', 'GAME_RESTARTED', 'REACTION']) {
                 socket.off(ev)
             }
         }
@@ -379,7 +409,10 @@ export default function GamePage() {
                 onSurrender={() => setConfirm('surrender')}
                 onNewLobby={() => setConfirm('newLobby')}
                 onLeave={() => setConfirm('leave')}
+                onRules={() => setShowRules(true)}
             />
+
+            {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
             <div className="phase-banner">
                 {phase === 'vote'
@@ -411,12 +444,22 @@ export default function GamePage() {
                             isReady={phase === 'game' && !!ready?.readyIds.includes(player.id)}
                             justRevealedCategory={justRevealed?.playerId === player.id ? justRevealed.category : null}
                             onSelect={() => setSelectedVoteTarget(player.id)}
+                            extra={
+                                <PlayerExtras
+                                    isMe={player.id === myId}
+                                    canReact={player.alive}
+                                    note={notes[player.id]}
+                                    reactions={reactions.filter(r => r.targetId === player.id)}
+                                    onNoteChange={(change) => updateNote(player.id, change)}
+                                    onReact={(emoji) => socket.emit('REACT', { roomCode, targetId: player.id, emoji })}
+                                />
+                            }
                         />
                     ))}
                 </div>
 
                 {amAlive && (
-                    <div className="my-actions">
+                    <div className="my-actions" id="my-actions">
                         {phase === 'game' && (
                             <MyCardsPanel
                                 key={panelsKey}
@@ -452,6 +495,20 @@ export default function GamePage() {
                     </div>
                 )}
             </div>
+
+            {amAlive && (
+                <MobileActionBar
+                    phase={phase}
+                    amReady={amReady}
+                    mustRevealFirst={mustRevealFirst}
+                    ready={ready}
+                    hasVoted={!!myVote}
+                    voteBlocked={voteBlocked}
+                    selectedName={selectedVoteTarget ? players[selectedVoteTarget]?.name ?? null : null}
+                    onToggleReady={() => socket.emit('TOGGLE_READY', { roomCode })}
+                    onConfirmVote={confirmVote}
+                />
+            )}
 
             {roundResult && (
                 <RoundResultOverlay
