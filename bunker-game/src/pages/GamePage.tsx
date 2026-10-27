@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useGameStore } from '../store/gameStore'
 import socket from '../lib/socket'
+import { shareOrCopy } from '../lib/share'
 import type { Player, CardCategory, AbilityCard, Bunker } from '../types'
 
 type RevealedCards = Record<string, Partial<Record<CardCategory, string>>>
@@ -68,6 +69,9 @@ export default function GamePage() {
     const [revoteSelectCard, setRevoteSelectCard] = useState(false)
     const [abilityConfirm, setAbilityConfirm] = useState<{ targetId?: string; target2Id?: string; category?: CardCategory; label: string } | null>(null)
     const [showSurrenderConfirm, setShowSurrenderConfirm] = useState(false)
+    const [showLeaveConfirm, setShowLeaveConfirm] = useState(false)
+    const [showMoreMenu, setShowMoreMenu] = useState(false)
+    const [shareStatus, setShareStatus] = useState('')
     const [myRevealedThisRound, setMyRevealedThisRound] = useState<CardCategory[]>([])
 
     // Вибір картки для відкриття
@@ -413,14 +417,53 @@ export default function GamePage() {
     const hasClosedCards = CATEGORIES.some(cat => !revealedCards[myId]?.[cat])
     const mustRevealFirst = !amReady && revealsThisRound === 0 && hasClosedCards && !isBlockedReveal
 
+    // Текстовий підсумок партії — для чату з друзями. Картки гравців не включаємо (у т.ч. 18+)
+    async function shareResult() {
+        if (!roundResult?.gameOver) return
+        const lines = [
+            '🏚 БУНКЕР — гра на виживання',
+            disaster ? `Катастрофа: ${disaster}` : '',
+            `У бункері: ${roundResult.survivors.join(', ')}`,
+            ...(roundResult.roundLog ?? []).map(r => `Раунд ${r.round}: вибув(-ла) ${r.eliminatedName}`),
+            roundResult.threat ? `Загроза: ${roundResult.threat}. Чи вистоять?` : '',
+            'Зіграймо разом:',
+        ].filter(Boolean)
+        const result = await shareOrCopy(lines.join('\n'), window.location.origin)
+        if (result === 'copied') setShareStatus('✓ Скопійовано — встав у чат')
+        else if (result === 'failed') setShareStatus('Не вдалося поділитися — спробуй ще раз')
+    }
+
+    // Підказка «що робити зараз» — один конкретний наступний крок для мене
+    function getNextStep(): string {
+        if (redirectChoices.length > 0) return 'Обери, кого виключити замість тебе — на це 30 секунд'
+        if (revoteAvailable && myAbility?.id === 'veto_revote' && !myAbility.used) {
+            return 'Вирішуй: використати «Перевибори» чи прийняти виключення — на це 30 секунд'
+        }
+        if (!amAlive) return 'Тебе вигнано. Можна спостерігати й далі читати картки інших'
+        if (phase === 'vote') {
+            const progress = voteCount ? ` (${voteCount.voted}/${voteCount.total})` : ''
+            if (voteBlocked) return `Цього раунду ти не голосуєш — тебе заблокували. Чекаємо інших${progress}`
+            if (myVote) return `Голос прийнято. Чекаємо інших${progress}`
+            if (selectedVoteTarget) return `Натисни «Підтвердити», щоб віддати голос за ${players[selectedVoteTarget]?.name ?? '…'}`
+            if (tiedCandidates.length > 0) return 'Повторне голосування: натисни на картку одного з кандидатів'
+            return 'Натисни на картку гравця, якого хочеш вигнати'
+        }
+        if (isBlockedReveal) return 'Цього раунду тобі заблокували відкриття карт — переконуй словами'
+        if (mustRevealFirst) return 'Відкрий картку внизу, у «Мої картки», — тоді зможеш натиснути «Готовий»'
+        const readyText = ready ? ` Готові: ${ready.readyIds.length} з ${ready.needed} потрібних.` : ''
+        if (amReady) return `Ти серед готових. Голосування почнеться, коли готова більшість.${readyText}`
+        return `Обговорюйте скільки завгодно. Коли захочеш голосувати — натисни «Готовий».${readyText}`
+    }
+    const nextStep = getNextStep()
+
     if (!loaded) return (
-        <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ minHeight: '100dvh', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text3)' }}>Завантаження гри...</div>
         </div>
     )
 
     return (
-        <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ minHeight: '100dvh', background: 'var(--bg)', display: 'flex', flexDirection: 'column' }}>
 
             {/* Підтвердження "Нове лобі" */}
             {showSurrenderConfirm && (
@@ -436,6 +479,21 @@ export default function GamePage() {
                                 Так, здаюсь
                             </button>
                             <button className="btn grey" onClick={() => setShowSurrenderConfirm(false)}>Скасувати</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {showLeaveConfirm && (
+                <div className="overlay show">
+                    <div className="overlay-inner" style={{ maxWidth: '400px' }}>
+                        <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '28px', color: 'var(--accent)', marginBottom: '12px' }}>ВИЙТИ З ГРИ?</h2>
+                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '24px', lineHeight: 1.5 }}>
+                            Ти покинеш кімнату, і повернутися в цю партію вже не вийде.
+                        </div>
+                        <div style={{ display: 'flex', gap: '10px' }}>
+                            <button className="btn red" onClick={() => { setShowLeaveConfirm(false); leaveGame() }}>Так, вийти</button>
+                            <button className="btn grey" onClick={() => setShowLeaveConfirm(false)}>Залишитись</button>
                         </div>
                     </div>
                 </div>
@@ -497,43 +555,51 @@ export default function GamePage() {
                     <div className="bi-val" style={{ color: 'var(--green)' }}>{alivePlayers.length}</div>
                 </div>
                 <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    {/* Головна дія раунду — велика і помітна */}
                     {phase === 'game' && amAlive && (
                         <button
-                            className="btn sm"
-                            style={amReady
-                                ? { background: 'var(--red2)', borderColor: 'var(--red2)', color: '#000' }
-                                : { borderColor: 'var(--red2)', color: 'var(--red2)' }}
+                            className={`btn ready-main${amReady ? ' on' : ''}`}
                             onClick={() => socket.emit('TOGGLE_READY', { roomCode })}
                             disabled={mustRevealFirst}
-                            title={mustRevealFirst
-                                ? 'Спершу відкрий картку цього раунду'
-                                : 'Голосування почнеться, коли готова більшість живих гравців'}
+                            aria-pressed={amReady}
                         >
                             {amReady ? '✓ Готовий' : mustRevealFirst ? 'Спершу відкрий картку' : 'Готовий до голосування'}
                             {ready && ` (${ready.readyIds.length}/${ready.needed})`}
                         </button>
                     )}
-                    {phase === 'game' && amAlive && (
-                        <button className="btn sm grey" onClick={() => setShowSurrenderConfirm(true)}>
-                            Здатись
-                        </button>
-                    )}
                     {!amAlive && (
-                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)' }}>
+                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)' }}>
                             Тебе вигнано — ти спостерігаєш
                         </span>
                     )}
-                    {amHost && (
-                        <button className="btn sm grey" onClick={() => setShowNewLobbyConfirm(true)}>
-                            ↺ Нове лобі
+                    {/* Рідкісні дії — в меню, щоб не натиснути випадково поруч із «Готовий» */}
+                    <div className="more-menu">
+                        <button
+                            className="btn sm grey"
+                            aria-label="Інші дії"
+                            aria-expanded={showMoreMenu}
+                            onClick={() => setShowMoreMenu(v => !v)}
+                        >
+                            ⋯
                         </button>
-                    )}
-                    <button
-                        className="btn sm grey"
-                        onClick={leaveGame}
-                    >
-                        ← Вийти
-                    </button>
+                        {showMoreMenu && (
+                            <div className="more-menu-list" role="menu" onClick={() => setShowMoreMenu(false)}>
+                                {phase === 'game' && amAlive && (
+                                    <button role="menuitem" className="danger" onClick={() => setShowSurrenderConfirm(true)}>
+                                        🏳 Здатись
+                                    </button>
+                                )}
+                                {amHost && (
+                                    <button role="menuitem" onClick={() => setShowNewLobbyConfirm(true)}>
+                                        ↺ Нове лобі
+                                    </button>
+                                )}
+                                <button role="menuitem" onClick={() => setShowLeaveConfirm(true)}>
+                                    ← Вийти з гри
+                                </button>
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -542,6 +608,7 @@ export default function GamePage() {
                 {phase === 'vote'
                     ? `⚡ ГОЛОСУВАННЯ — кого виганяємо?${voteCount ? `  ${voteCount.voted}/${voteCount.total} проголосували` : ''}`
                     : `Раунд ${round} — відкривайте картки`}
+                <div className="next-step" role="status">👉 {nextStep}</div>
             </div>
 
             {/* Нотифікації здібностей. Знизу справа — щоб не закривати кнопки в шапці.
@@ -618,6 +685,7 @@ export default function GamePage() {
                                 phase === 'vote' && amAlive && !myVote && player.alive && player.id !== myId &&
                                     (tiedCandidates.length === 0 || tiedCandidates.includes(player.id)) ? 'vote-target clickable' : '',
                                 phase === 'vote' && tiedCandidates.length > 0 && !tiedCandidates.includes(player.id) && player.alive && player.id !== myId ? 'vote-excluded' : '',
+                                phase === 'vote' && (selectedVoteTarget === player.id || myVote === player.id) ? 'vote-selected' : '',
                             ].join(' ')}
                             onClick={() => {
                                 if (phase === 'vote' && amAlive && !myVote && player.alive && player.id !== myId &&
@@ -630,9 +698,19 @@ export default function GamePage() {
                                 <span>{player.name}{player.isHost ? ' 👑' : ''}</span>
                                 <span style={{ display: 'flex', gap: '4px' }}>
                                     {player.id === myId && <span className="pc-you">ТИ</span>}
-                                    {!player.alive && <span style={{ color: 'var(--red2)', fontSize: '9px' }}>ВИБУВ</span>}
+                                    {!player.alive && <span style={{ color: 'var(--red2)', fontSize: '11px' }}>✗ поза грою</span>}
                                 </span>
                             </div>
+                            {/* Стан гравця: хто готовий, хто відвалився, кого я обрала — не лише кольором, а й текстом */}
+                            {player.alive && (
+                                <div className="pc-badges">
+                                    {phase === 'game' && ready?.readyIds.includes(player.id) && <span className="pc-badge ready">✓ готовий</span>}
+                                    {player.connected === false && <span className="pc-badge offline">офлайн</span>}
+                                    {phase === 'vote' && (myVote === player.id || (!myVote && selectedVoteTarget === player.id)) && (
+                                        <span className="pc-badge choice">🎯 {myVote ? 'твій голос' : 'твій вибір'}</span>
+                                    )}
+                                </div>
+                            )}
                             <div className="trait-list">
                                 {CATEGORIES.map(cat => {
                                     const value = revealedCards[player.id]?.[cat]
@@ -952,14 +1030,25 @@ export default function GamePage() {
                                         </div>
                                     ))}
                                 </div>
+                                {!amHost && (
+                                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '12px' }}>
+                                        Чекаємо, поки хост почне нову гру — склад той самий
+                                    </div>
+                                )}
                                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                                     {amHost && (
                                         <button className="btn green" onClick={() => socket.emit('RESTART_GAME', { roomCode })}>
                                             Грати знову
                                         </button>
                                     )}
-                                    <button className="btn" onClick={leaveGame}>На головну</button>
+                                    <button className="btn" onClick={shareResult}>📤 Поділитися результатом</button>
+                                    <button className="btn grey" onClick={leaveGame}>На головну</button>
                                 </div>
+                                {shareStatus && (
+                                    <div role="status" style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)', marginTop: '8px' }}>
+                                        {shareStatus}
+                                    </div>
+                                )}
                             </>
                         ) : roundResult.tie ? (
                             <>

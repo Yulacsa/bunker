@@ -34,6 +34,7 @@ body {
   color: var(--text);
   font-family: var(--font-body);
   min-height: 100vh;
+  min-height: 100dvh; /* на телефоні — без прихованої адресної панелі */
   -webkit-text-size-adjust: 100%;
 }
 
@@ -41,6 +42,7 @@ body {
 
 .screen {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -112,10 +114,13 @@ body {
 
 .btn.sm {
   width: auto;
+  min-height: 44px; /* мінімум під палець на телефоні */
   padding: clamp(5px, 1.5vw, 8px) clamp(10px, 2.5vw, 16px);
-  font-size: clamp(11px, 2vw, 13px);
+  font-size: clamp(12px, 2vw, 13px);
 }
 .btn.sm.grey { border-color: var(--border2); color: var(--text2); }
+.btn.grey { border-color: var(--border2); color: var(--text2); }
+.btn.grey:hover { background: var(--surface2); color: var(--text); }
 .btn.sm.grey:hover { background: var(--surface2); color: var(--text); }
 
 .btn.green { border-color: var(--green); color: var(--green); }
@@ -516,3 +521,72 @@ body {
   .table-area.tc-3 { grid-template-columns: repeat(3, 1fr); }
   .table-area.tc-4 { grid-template-columns: repeat(4, 1fr); }
 }
+
+/* ===== ШАПКА ГРИ: головна дія + меню «⋯» ===== */
+
+.btn.ready-main {
+  width: auto;
+  min-height: 48px;
+  padding: 10px 20px;
+  font-size: clamp(13px, 2.5vw, 15px);
+  border-color: var(--red2);
+  color: var(--red2);
+}
+.btn.ready-main:hover { background: var(--red2); color: #000; }
+.btn.ready-main.on { background: var(--red2); color: #000; }
+
+.more-menu { position: relative; }
+.more-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 150;
+  min-width: 200px;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  gap: 4px;
+}
+.more-menu-list button {
+  min-height: 44px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.more-menu-list button:hover { background: var(--surface2); }
+.more-menu-list button.danger { color: var(--red2); }
+
+/* ===== ПІДКАЗКА «ЩО РОБИТИ ЗАРАЗ» ===== */
+
+.next-step {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text2);
+  margin-top: 4px;
+}
+
+/* ===== ЗНАЧКИ НА КАРТЦІ ГРАВЦЯ ===== */
+
+.pc-badges { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; min-height: 0; }
+.pc-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--border2);
+  color: var(--text2);
+}
+.pc-badge.ready { border-color: var(--green); color: var(--green); }
+.pc-badge.offline { border-color: var(--text3); color: var(--text3); }
+.pc-badge.choice { border-color: var(--red2); color: var(--red2); }
+.player-card.vote-selected { border-color: var(--red2); border-width: 3px; box-shadow: 0 0 14px rgba(231,76,60,0.55); }

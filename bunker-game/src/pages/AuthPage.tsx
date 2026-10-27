@@ -1,5 +1,6 @@
 import supabase, { isSupabaseConfigured } from '../lib/supabase'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { safeNextPath } from '../lib/share'
 import { useState, useEffect } from 'react'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import type { AuthError } from '@supabase/supabase-js'
@@ -54,6 +55,9 @@ export default function AuthPage() {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const navigate = useNavigate()
+    // Куди повернутись після входу (напр. /join/КОД із посилання-запрошення)
+    const [searchParams] = useSearchParams()
+    const afterLogin = safeNextPath(searchParams.get('next')) ?? '/home'
     const [errorMsg, setErrorMsg] = useState('')
     const [infoMsg, setInfoMsg] = useState('')
 
@@ -66,11 +70,11 @@ export default function AuthPage() {
         supabase.auth.getSession().then(({ data }) => {
             const isRecovery = window.location.hash.includes('type=recovery')
             if (data.session && !isRecovery) {
-                navigate('/home')
+                navigate(afterLogin)
             }
         })
         return () => sub.subscription.unsubscribe()
-    }, [navigate])
+    }, [navigate, afterLogin])
 
     // Поле email (однакове для входу, реєстрації і скидання пароля) з підказкою про одруківку в домені
     const emailSuggestion = suggestEmailFix(email)
@@ -155,7 +159,7 @@ export default function AuthPage() {
             return
         }
 
-        navigate('/home')
+        navigate(afterLogin)
     }
 
     async function handleRegister() {
@@ -197,7 +201,7 @@ export default function AuthPage() {
             return
         }
 
-        navigate('/home')
+        navigate(afterLogin)
     }
 
 

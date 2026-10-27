@@ -221,6 +221,11 @@ app.use(express.json({ limit: '10kb' }))
 
 // ===== СТАТУС ПОТОЧНОГО КОРИСТУВАЧА (VIP) =====
 // Клієнт більше не читає vip_users сам — питає сервер
+// Для хостингу: «сервер живий?» — якщо перестане відповідати, хостинг його перезапустить
+app.get('/health', (req, res) => {
+    res.json({ ok: true, rooms: rooms.size })
+})
+
 app.get('/api/me', rateLimit({ windowMs: 60 * 1000, max: 60 }), async (req, res) => {
     const auth = req.headers.authorization || ''
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
@@ -1829,6 +1834,16 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     process.on(signal, () => {
         saveRoomsNow()
         process.exit(0)
+    })
+}
+
+// Непередбачена помилка поза обробниками подій: зберігаємо кімнати й виходимо.
+// Хостинг (Render, Railway…) сам перезапустить сервер, а гравці повернуться у свої ігри
+for (const event of ['uncaughtException', 'unhandledRejection']) {
+    process.on(event, (err) => {
+        console.error(`💥 ${event}:`, err)
+        saveRoomsNow()
+        process.exit(1)
     })
 }
 

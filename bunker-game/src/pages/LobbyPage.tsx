@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useGameStore } from '../store/gameStore'
 import socket from '../lib/socket'
+import { inviteLink, shareOrCopy } from '../lib/share'
 import type { Bunker, Player } from '../types'
 
 const FREE_MAX = 8 // ліміт безкоштовної кімнати до відповіді сервера (ROOM_INFO)
@@ -49,6 +50,7 @@ export default function LobbyPage() {
     // Друга нічия поспіль: увімкнено — жереб серед кандидатів, вимкнено — ніхто не вибуває
     const [tieLottery, setTieLottery] = useState(false)
     const [errorMsg, setErrorMsg] = useState('')
+    const [inviteStatus, setInviteStatus] = useState('')
     const [disconnected, setDisconnected] = useState(false)
 
     useEffect(() => {
@@ -130,6 +132,13 @@ export default function LobbyPage() {
         }
     }, [navigate])
 
+    // Посилання-запрошення: на телефоні — меню «Поділитися», на компʼютері — копія в буфер
+    async function invite() {
+        const result = await shareOrCopy(`Заходь грати в БУНКЕР! Кімната ${roomCode}`, inviteLink(roomCode))
+        if (result === 'copied') setInviteStatus('✓ Посилання скопійовано — встав його в чат')
+        else if (result === 'failed') setInviteStatus(`Скопіюй вручну: ${inviteLink(roomCode)}`)
+    }
+
     function leaveRoom() {
         socket.emit('LEAVE_ROOM', { roomCode })
         useGameStore.getState().setRoomCode('')
@@ -151,7 +160,14 @@ export default function LobbyPage() {
                     <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginTop: '4px' }}>
                         Код: <span style={{ color: 'var(--accent)', fontSize: '24px', fontWeight: 600, letterSpacing: '0.2em' }}>{roomCode || '...'}</span>
                     </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '4px' }}>Покажи цей код іншим гравцям</div>
+                    {roomCode && (
+                        <button className="btn sm" style={{ marginTop: '8px' }} onClick={invite}>
+                            🔗 Запросити друзів
+                        </button>
+                    )}
+                    <div style={{ fontSize: '12px', color: 'var(--text3)', marginTop: '6px' }} role="status">
+                        {inviteStatus || 'Надішли посилання в чат — друзі потраплять одразу в кімнату'}
+                    </div>
                 </div>
 
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -180,7 +196,7 @@ export default function LobbyPage() {
                             </button>
                         </div>
                     ) : (
-                        <div style={{ fontSize: '11px', color: 'var(--text3)' }}>Чекаємо поки хост почне...</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text3)' }}>Чекаємо, поки хост почне…</div>
                     )}
                 </div>
             </div>
