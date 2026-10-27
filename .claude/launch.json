@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "bunker-client",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--prefix", "bunker-game", "--", "--port", "5173", "--strictPort"],
+      "port": 5173
+    }
+  ]
+}
