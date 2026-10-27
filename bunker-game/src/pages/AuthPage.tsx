@@ -17,12 +17,45 @@ export default function AuthPage() {
     const [infoMsg, setInfoMsg] = useState('')
 
     useEffect(() => {
+        // Якщо Supabase повернув із листа скидання пароля сюди (а не на /reset-password) —
+        // все одно ведемо на сторінку нового пароля, а не одразу в гру
+        const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+            if (event === 'PASSWORD_RECOVERY') navigate('/reset-password')
+        })
         supabase.auth.getSession().then(({ data }) => {
-            if (data.session) {
+            const isRecovery = window.location.hash.includes('type=recovery')
+            if (data.session && !isRecovery) {
                 navigate('/home')
             }
         })
+        return () => sub.subscription.unsubscribe()
     }, [navigate])
+
+    async function handleForgotPassword() {
+        setErrorMsg('')
+        setInfoMsg('')
+
+        if (!isValidEmail(email)) {
+            setErrorMsg('Введіть коректний email')
+            return
+        }
+
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+            redirectTo: `${window.location.origin}/reset-password`,
+        })
+
+        if (error) {
+            if (error.status === 429) {
+                setErrorMsg('Забагато спроб — спробуй через кілька хвилин')
+            } else {
+                setErrorMsg('Не вдалося надіслати лист — перевір зʼєднання')
+            }
+            return
+        }
+
+        // Не кажемо, чи існує акаунт з таким email — щоб не можна було перебирати чужі адреси
+        setInfoMsg('Якщо акаунт з таким email існує, ми надіслали лист із посиланням для зміни пароля. Перевір також «Спам».')
+    }
 
 
 
@@ -171,6 +204,38 @@ export default function AuthPage() {
                             {infoMsg && <p style={{ color: 'var(--accent)', fontSize: '12px', marginBottom: '8px' }}>{infoMsg}</p>}
                             {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
                             <button className="btn full" onClick={handleLogin}>УВІЙТИ</button>
+                            <button
+                                type="button"
+                                onClick={() => { setActiveTab('forgot'); setErrorMsg(''); setInfoMsg('') }}
+                                style={{ display: 'block', margin: '12px auto 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+                            >
+                                Забули пароль?
+                            </button>
+                        </div>
+                    ) : activeTab === 'forgot' ? (
+                        <div>
+                            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginBottom: '14px', lineHeight: 1.6 }}>
+                                Введи email акаунта — надішлемо посилання, щоб задати новий пароль. Преміум і все інше збережуться.
+                            </div>
+                            <div className="field">
+                                <label>Email</label>
+                                <input
+                                    type="email"
+                                    placeholder="your@email.com"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                />
+                            </div>
+                            {infoMsg && <p style={{ color: 'var(--accent)', fontSize: '12px', marginBottom: '8px' }}>{infoMsg}</p>}
+                            {errorMsg && <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
+                            <button className="btn full" onClick={handleForgotPassword}>НАДІСЛАТИ ПОСИЛАННЯ</button>
+                            <button
+                                type="button"
+                                onClick={() => { setActiveTab('login'); setErrorMsg(''); setInfoMsg('') }}
+                                style={{ display: 'block', margin: '12px auto 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+                            >
+                                ← Назад до входу
+                            </button>
                         </div>
                     ) : (
                         <div>

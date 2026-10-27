@@ -98,6 +98,13 @@ export default function HomePage() {
                             supabase.auth.signOut().then(() => navigate('/'))
                         }} />
                     </div>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/reset-password')}
+                        style={{ display: 'block', margin: '0 0 12px auto', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text3)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+                    >
+                        Змінити пароль
+                    </button>
 
                     {paymentStatus === 'success' && (
                         <div style={{ background: 'rgba(200,168,75,0.12)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 14px', marginBottom: '12px', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)' }}>
