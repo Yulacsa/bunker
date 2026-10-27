@@ -105,9 +105,11 @@ export default function GamePage() {
     useEffect(() => {
         if (!useGameStore.getState().roomCode) { navigate('/home'); return }
 
+        // Сповіщення зникають самі за 8 секунд (або раніше по ✕)
         const pushNotif = (text: string) => {
             const id = ++notifIdRef.current
             setAbilityNotifs(prev => [...prev, { id, text }])
+            setTimeout(() => setAbilityNotifs(prev => prev.filter(n => n.id !== id)), 8000)
         }
 
         // Повний стан від сервера — і при першому вході, і після оновлення сторінки / розриву
@@ -209,7 +211,9 @@ export default function GamePage() {
             setRevoteAvailable(!!rv)
             setRevoteSelectCard(false)
             setRedirectChoices([])
-            setReady(null)
+            // Новий раунд: ніхто не готовий; більшість — як на сервері (живі й підключені)
+            const aliveNow = Object.values(players as Record<string, Player>).filter(p => p.alive && p.connected !== false).length
+            setReady({ readyIds: [], needed: Math.floor(aliveNow / 2) + 1 })
             setRoundResult({ tie, finalTie, tiedNames, eliminatedName, eliminatedCards, gameOver, survivors, allRevealedCards: revealedCards, allPlayers: players, voteBreakdown, abilityEvents, roundLog, threat })
         })
 
@@ -533,10 +537,11 @@ export default function GamePage() {
 
             {/* Нотифікації здібностей */}
             {abilityNotifs.length > 0 && (
-                <div style={{ position: 'fixed', top: 'clamp(56px, 14vw, 80px)', right: '12px', zIndex: 200, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                // Знизу справа — щоб не закривати кнопки в шапці ("Нове лобі", "Вийти")
+                <div style={{ position: 'fixed', bottom: '16px', right: '12px', left: '12px', zIndex: 200, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px', pointerEvents: 'none' }}>
                     {abilityNotifs.map(n => (
-                        <div key={n.id} style={{ background: 'var(--surface)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '8px 12px 8px 10px', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)', maxWidth: '280px', display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                            <span style={{ flex: 1 }}>★ {n.text}</span>
+                        <div key={n.id} style={{ background: 'var(--surface)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '8px 12px 8px 10px', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)', maxWidth: '280px', display: 'flex', alignItems: 'flex-start', gap: '8px', pointerEvents: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.5)' }}>
+                            <span style={{ flex: 1 }}>{n.text.startsWith('⚠') ? n.text : `★ ${n.text}`}</span>
                             <span style={{ cursor: 'pointer', color: 'var(--text3)', fontSize: '14px', lineHeight: 1, flexShrink: 0 }} onClick={() => setAbilityNotifs(prev => prev.filter(x => x.id !== n.id))}>✕</span>
                         </div>
                     ))}
@@ -691,7 +696,7 @@ export default function GamePage() {
                                                     <div className="mci-cat">{CAT_LABEL[cat]}</div>
                                                     <div className="mci-val">{myCards[cat] ?? '?'}</div>
                                                     <div className={`mci-status ${isOpen ? 'open' : ''}`}>
-                                                        {isOpen ? '✓ відкрита' : !canRevealMore ? 'вже відкрили' : 'натисни щоб розкрити'}
+                                                        {isOpen ? '✓ відкрита' : isBlockedReveal ? 'відкриття заблоковано' : !canRevealMore ? 'ліміт цього раунду' : 'натисни щоб розкрити'}
                                                     </div>
                                                 </div>
                                             )
