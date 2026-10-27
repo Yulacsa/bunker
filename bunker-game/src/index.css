@@ -61,7 +61,7 @@ body {
 
 .subtitle {
   font-family: var(--font-mono);
-  font-size: clamp(9px, 2vw, 12px);
+  font-size: 12px;
   color: var(--text3);
   letter-spacing: 0.3em;
   text-transform: uppercase;
@@ -83,7 +83,7 @@ body {
 }
 
 .field { display: flex; flex-direction: column; margin-bottom: var(--gap-md); }
-.field label { font-size: clamp(10px, 2vw, 13px); color: var(--text2); margin-bottom: 4px; }
+.field label { font-size: clamp(12px, 2vw, 13px); color: var(--text2); margin-bottom: 4px; }
 .field input {
   background: var(--surface2);
   border: 1px solid var(--border2);
@@ -154,7 +154,7 @@ body {
   border-radius: var(--radius);
   padding: 10px;
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   word-break: break-all;
 }
 .home_card_top input {
@@ -260,7 +260,7 @@ body {
   margin-top: 4px;
   word-break: break-all;
 }
-.slot-you { font-size: 9px; color: var(--accent); font-family: var(--font-mono); }
+.slot-you { font-size: 12px; color: var(--accent); font-family: var(--font-mono); }
 
 /* ===== GAME ===== */
 
@@ -337,7 +337,7 @@ body {
   gap: 4px;
   flex-wrap: wrap;
 }
-.pc-you { font-size: 8px; color: var(--accent); flex-shrink: 0; }
+.pc-you { font-size: 12px; color: var(--accent); flex-shrink: 0; }
 .trait-list { display: flex; flex-direction: column; gap: 2px; }
 .trait { display: flex; gap: 4px; align-items: baseline; }
 .trait-cat {
@@ -454,12 +454,12 @@ body {
 /* ===== RESPONSIVE BREAKPOINTS ===== */
 
 /* Базові розміри тексту в картках (всі пристрої) */
-.trait-cat  { font-size: 11px; min-width: 60px; }
+.trait-cat  { font-size: 12px; min-width: 60px; }
 .trait-val  { font-size: 14px; }
 .pc-name    { font-size: 13px; }
-.mci-cat    { font-size: 10px; }
+.mci-cat    { font-size: 12px; }
 .mci-val    { font-size: 14px; }
-.mci-status { font-size: 10px; }
+.mci-status { font-size: 12px; }
 
 /* Телефон вертикально (до 480px) */
 @media (max-width: 480px) {
@@ -470,7 +470,7 @@ body {
   .players-grid { grid-template-columns: repeat(2, 1fr); }
   .bunker-info  { gap: 8px; }
   .lobby-header { flex-direction: column; }
-  .trait-cat  { min-width: 48px; font-size: 10px; }
+  .trait-cat  { min-width: 48px; font-size: 12px; }
   .trait-val  { font-size: 13px; }
   .pc-name    { font-size: 13px; }
   .mci-val    { font-size: 13px; }
@@ -482,7 +482,7 @@ body {
   .my-cards     { grid-template-columns: repeat(3, 1fr); }
   .players-grid { grid-template-columns: repeat(3, 1fr); }
   .elim-cards   { grid-template-columns: repeat(3, 1fr); }
-  .trait-cat { font-size: 11px; }
+  .trait-cat { font-size: 12px; }
   .trait-val { font-size: 14px; }
 }
 
@@ -496,9 +496,9 @@ body {
   .pc-name    { font-size: 15px; }
   .mci-cat    { font-size: 12px; }
   .mci-val    { font-size: 16px; }
-  .mci-status { font-size: 11px; }
+  .mci-status { font-size: 12px; }
   .bi-val     { font-size: 26px; }
-  .bi-label   { font-size: 10px; }
+  .bi-label   { font-size: 12px; }
 }
 
 /* Десктоп (1025px+) */
@@ -511,7 +511,7 @@ body {
   .pc-name    { font-size: 15px; }
   .mci-cat    { font-size: 12px; }
   .mci-val    { font-size: 16px; }
-  .mci-status { font-size: 11px; }
+  .mci-status { font-size: 12px; }
   .bi-val     { font-size: 26px; }
 }
 
@@ -580,7 +580,7 @@ body {
 .pc-badges { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; min-height: 0; }
 .pc-badge {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 3px;
   border: 1px solid var(--border2);
@@ -590,3 +590,36 @@ body {
 .pc-badge.offline { border-color: var(--text3); color: var(--text3); }
 .pc-badge.choice { border-color: var(--red2); color: var(--red2); }
 .player-card.vote-selected { border-color: var(--red2); border-width: 3px; box-shadow: 0 0 14px rgba(231,76,60,0.55); }
+
+/* ===== ДОСТУПНІСТЬ: фокус з клавіатури видно завжди ===== */
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.playName:focus-visible { outline: 2px solid var(--accent); }
+
+/* «Мої картки» тепер справжні кнопки — прибираємо стандартний вигляд кнопки браузера */
+button.my-card-item {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  width: 100%;
+}
+button.my-card-item:disabled { cursor: default; }
+button.my-card-item:disabled:hover { border-color: var(--border); }
+
+/* ===== ЩОЙНО ВІДКРИТА КАРТКА ===== */
+
+@keyframes trait-flash {
+  0%   { background: rgba(200,168,75,0.45); }
+  100% { background: transparent; }
+}
+.trait.just-revealed {
+  border-radius: 3px;
+  animation: trait-flash 2.5s ease-out;
+}
+.trait.just-revealed .trait-val::after { content: ' ✦'; color: var(--accent); }
+
+/* Хто не любить анімації (налаштування системи) — просто статична позначка */
+@media (prefers-reduced-motion: reduce) {
+  .trait.just-revealed { animation: none; background: rgba(200,168,75,0.2); }
+  * { transition: none !important; }
+}

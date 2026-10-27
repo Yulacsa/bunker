@@ -106,20 +106,20 @@ export default function HomePage() {
                     <button
                         type="button"
                         onClick={() => navigate('/reset-password')}
-                        style={{ display: 'block', margin: '0 0 12px auto', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text3)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+                        style={{ display: 'block', margin: '0 0 12px auto', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
                     >
                         Змінити пароль
                     </button>
 
                     {paymentStatus === 'success' && (
-                        <div style={{ background: 'rgba(200,168,75,0.12)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 14px', marginBottom: '12px', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)' }}>
+                        <div style={{ background: 'rgba(200,168,75,0.12)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 14px', marginBottom: '12px', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)' }}>
                             {isVip
                                 ? '★ Оплата успішна! Преміум активовано.'
                                 : '★ Оплата успішна! Активуємо преміум — це займе до хвилини...'}
                         </div>
                     )}
                     {paymentStatus === 'cancel' && (
-                        <div style={{ background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: '4px', padding: '10px 14px', marginBottom: '12px', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)' }}>
+                        <div style={{ background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: '4px', padding: '10px 14px', marginBottom: '12px', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)' }}>
                             Оплату скасовано.
                         </div>
                     )}
@@ -236,14 +236,14 @@ export default function HomePage() {
 
                     <div style={{
                         fontFamily: 'var(--font-mono)',
-                        fontSize: '10px',
+                        fontSize: '12px',
                         color: 'var(--text3)',
                         textDecoration: 'underline',
                         textUnderlineOffset: '3px',
                         textAlign: 'center'
                     }}
                     >
-                        <a className='telegram_support' href="https://t.me/stupnitska_yulia" target="_blank" style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text3)' }}>
+                        <a className='telegram_support' href="https://t.me/stupnitska_yulia" target="_blank" style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)' }}>
                             <i className="bi bi-telegram" style={{ marginRight: '4px' }}></i>
                             Є помилка? Напиши в Telegram
                         </a>

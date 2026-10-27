@@ -180,7 +180,7 @@ export default function LobbyPage() {
                             {roomIsVip ? (
                                 <Toggle on={abilitiesEnabled} onChange={setAbilitiesEnabled} label="★ Режим здібностей" />
                             ) : (
-                                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: '4px', padding: '4px 10px' }}>
+                                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: '4px', padding: '4px 10px' }}>
                                     ★ Режим здібностей — тільки преміум
                                 </div>
                             )}
@@ -196,7 +196,7 @@ export default function LobbyPage() {
                             </button>
                         </div>
                     ) : (
-                        <div style={{ fontSize: '11px', color: 'var(--text3)' }}>Чекаємо, поки хост почне…</div>
+                        <div style={{ fontSize: '12px', color: 'var(--text3)' }}>Чекаємо, поки хост почне…</div>
                     )}
                 </div>
             </div>
@@ -220,7 +220,7 @@ export default function LobbyPage() {
                     return (
                         <div key={i} className="player-slot">
                             <div className="slot-num" style={{ color: 'var(--text3)' }}>{i + 1}</div>
-                            <div className="slot-name" style={{ color: 'var(--text3)', fontSize: '11px' }}>Вільне місце</div>
+                            <div className="slot-name" style={{ color: 'var(--text3)', fontSize: '12px' }}>Вільне місце</div>
                         </div>
                     )
                 })}
@@ -238,11 +238,11 @@ export default function LobbyPage() {
 
             <div style={{ marginTop: '10px', textAlign: 'center' }}>
                 {roomIsVip ? (
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '4px 10px' }}>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '4px 10px' }}>
                         ★ ПРЕМІУМ КІМНАТА — до {maxPlayers} гравців і режим здібностей
                     </span>
                 ) : (
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: '4px', padding: '4px 10px' }}>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: '4px', padding: '4px 10px' }}>
                         Безкоштовна кімната — до {maxPlayers} гравців
                     </span>
                 )}

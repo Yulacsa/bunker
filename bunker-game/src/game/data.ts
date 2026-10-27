@@ -1,0 +1,46 @@
+// Спільні дані й типи екрана гри
+import type { CardCategory, Player } from '../types'
+
+export const CATEGORIES: CardCategory[] = ['Вік', 'Професія', 'Здоровя', 'Хобі', 'Багаж', 'Факт']
+
+// Як показувати назву категорії (ключ на сервері — без апострофа)
+export const CAT_LABEL: Record<string, string> = {
+    'Вік': 'Вік',
+    'Професія': 'Професія',
+    'Здоровя': 'Здоровʼя',
+    'Хобі': 'Хобі',
+    'Багаж': 'Багаж',
+    'Факт': 'Факт',
+}
+
+export type CardValues = Partial<Record<CardCategory, string>>
+export type RevealedCards = Record<string, CardValues>
+
+export type VoteBreakdownEntry = { voterName: string; targetName: string }
+export type AbilityEvent = { activatorName: string; abilityName: string; targetName?: string | null }
+export type RoundLogEntry = { round: number; eliminatedName: string }
+
+// Хто готовий почати голосування і скільки треба (більшість живих)
+export type ReadyStatus = { readyIds: string[]; needed: number }
+
+// Що показує оверлей після голосування
+export type RoundResult = {
+    tie: boolean
+    eliminatedName?: string
+    eliminatedCards?: CardValues
+    gameOver: boolean
+    survivors: string[]
+    allRevealedCards?: RevealedCards
+    allPlayers?: Record<string, Player>
+    voteBreakdown?: VoteBreakdownEntry[]
+    abilityEvents?: AbilityEvent[]
+    finalTie?: boolean
+    tiedNames?: string[]
+    roundLog?: RoundLogEntry[]
+    threat?: string
+}
+
+export type GamePhase = 'game' | 'vote'
+
+// Щойно відкрита картка — її коротко підсвічуємо
+export type JustRevealed = { playerId: string; category: CardCategory } | null

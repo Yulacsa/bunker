@@ -92,7 +92,7 @@ export default function AuthPage() {
                 <button
                     type="button"
                     onClick={() => setEmail(emailSuggestion)}
-                    style={{ marginTop: '6px', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--accent)' }}
+                    style={{ marginTop: '6px', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)' }}
                 >
                     Може, малося на увазі <u>{emailSuggestion}</u>? Натисни, щоб виправити
                 </button>
@@ -269,7 +269,7 @@ export default function AuthPage() {
                             <button
                                 type="button"
                                 onClick={() => { setActiveTab('forgot'); setErrorMsg(''); setInfoMsg('') }}
-                                style={{ display: 'block', margin: '12px auto 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+                                style={{ display: 'block', margin: '12px auto 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
                             >
                                 Забули пароль?
                             </button>
@@ -286,7 +286,7 @@ export default function AuthPage() {
                             <button
                                 type="button"
                                 onClick={() => { setActiveTab('login'); setErrorMsg(''); setInfoMsg('') }}
-                                style={{ display: 'block', margin: '12px auto 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+                                style={{ display: 'block', margin: '12px auto 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
                             >
                                 ← Назад до входу
                             </button>
@@ -305,7 +305,7 @@ export default function AuthPage() {
 
                     <div style={{
                         fontFamily: 'var(--font-mono)',
-                        fontSize: '10px',
+                        fontSize: '12px',
                         color: 'var(--text3)',
                         textDecoration: 'underline',
                         textUnderlineOffset: '3px',
@@ -313,7 +313,7 @@ export default function AuthPage() {
                         marginTop: '12px'
                     }}
                     >
-                        <a className='telegram_support' href="https://t.me/stupnitska_yulia" target="_blank" style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text3)' }}>
+                        <a className='telegram_support' href="https://t.me/stupnitska_yulia" target="_blank" style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)' }}>
                             <i className="bi bi-telegram" style={{ marginRight: '4px' }}></i>
                             Є помилка? Напиши в Telegram
                         </a>
