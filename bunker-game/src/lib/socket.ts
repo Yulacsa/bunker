@@ -93,6 +93,17 @@ function checkConnection() {
     })
 }
 
+// Сервер відхилив підключення (збій перевірки входу, забагато вкладок) — тоді socket.io сам більше не пробує.
+// Пробуємо ще раз за кілька секунд, інакше гравець «перепідключався» б, поки не оновить сторінку
+let retryTimer: ReturnType<typeof setTimeout> | undefined
+socket.on('connect_error', () => {
+    if (socket.active) return // звичайний розрив — бібліотека перепідключиться сама
+    clearTimeout(retryTimer)
+    retryTimer = setTimeout(() => {
+        if (!socket.connected && document.visibilityState === 'visible') socket.connect()
+    }, 5000)
+})
+
 document.addEventListener('visibilitychange', checkConnection)
 window.addEventListener('pageshow', checkConnection)
 window.addEventListener('online', checkConnection)

@@ -382,7 +382,7 @@ body {
 }
 .bi-label {
   font-family: var(--font-mono);
-  font-size: clamp(7px, 1.5vw, 9px);
+  font-size: clamp(11px, 1.5vw, 12px);
   color: var(--text3);
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -539,7 +539,7 @@ body {
   margin-bottom: clamp(14px, 3vw, 22px);
 }
 .elim-card { background: var(--surface2); border: 1px solid var(--red); border-radius: var(--radius); padding: clamp(8px, 2vw, 12px); }
-.ec-cat { font-family: var(--font-mono); font-size: clamp(7px, 1.5vw, 9px); color: var(--text3); text-transform: uppercase; margin-bottom: 4px; }
+.ec-cat { font-family: var(--font-mono); font-size: clamp(11px, 1.5vw, 12px); color: var(--text3); text-transform: uppercase; margin-bottom: 4px; }
 .ec-val { font-family: var(--font-mono); font-size: clamp(10px, 2vw, 13px); color: var(--text); line-height: 1.4; }
 .winner-title {
   font-family: var(--font-title);
@@ -725,7 +725,8 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
 .trait-closed { color: var(--text3); font-family: var(--font-mono); font-size: 12px; margin-top: 2px; }
 .card-hint-btn {
   background: none; border: none; color: var(--text3); cursor: pointer;
-  font-size: 13px; padding: 0 4px; margin-left: 2px; line-height: 1; vertical-align: baseline;
+  font-size: 15px; padding: 6px 8px; margin: -6px -4px -6px 0; line-height: 1; vertical-align: baseline;
+  min-width: 32px; min-height: 32px;
 }
 .card-hint-btn:hover, .card-hint-btn[aria-expanded="true"] { color: var(--accent); }
 .card-hint {
@@ -734,8 +735,9 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
 }
 .mci-hint { margin-top: 4px; font-family: var(--font-mono); font-size: 12px; color: var(--text3); line-height: 1.35; font-weight: normal; }
 /* На телефоні категорія — лише іконкою, щоб значенню лишалось місце */
+/* Назву категорії приховуємо лише візуально — читач екрана її озвучує */
 @media (max-width: 480px) {
-  .trait-cat-label { display: none; }
+  .trait-cat-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .trait-cat { min-width: 24px !important; }
 }
 
@@ -776,6 +778,10 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
 }
 .tie-option-hint { font-family: var(--font-mono); font-size: 12px; color: var(--text3); line-height: 1.4; }
 
+/* «Готовий» під моїми картками (компʼютер) */
+.ready-under-cards { margin-top: 14px; display: flex; justify-content: center; }
+.ready-under-cards .btn { width: auto; min-width: 280px; }
+
 /* ===== НИЖНЯ ПАНЕЛЬ НА ТЕЛЕФОНІ ===== */
 
 .mobile-bar { display: none; }
@@ -798,6 +804,7 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
   .mobile-bar-note { flex: 1; text-align: center; font-family: var(--font-mono); font-size: 13px; color: var(--text2); }
   /* «Готовий» на телефоні живе в нижній панелі, а не в шапці */
   .bunker-info .ready-main { display: none; }
+  .ready-under-cards { display: none; }
   /* Сповіщення — над панеллю, а не під нею */
   .notifications { bottom: 84px !important; }
 }

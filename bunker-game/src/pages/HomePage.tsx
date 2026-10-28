@@ -6,6 +6,7 @@ import type { Price } from '../lib/api'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import { useGameStore } from '../store/gameStore'
 import RulesModal from '../components/RulesModal'
+import socket from '../lib/socket'
 
 const MAX_NAME_LENGTH = 20
 const FREE_MAX = 8 // як FREE_MAX_PLAYERS на сервері
@@ -102,7 +103,7 @@ export default function HomePage() {
                     <div className="home_card_top">
                         <div className='email_profil'> {email}</div>
                         <input type="button" value="ВИЙТИ" onClick={() => {
-                            supabase.auth.signOut().then(() => navigate('/'))
+                            { socket.disconnect(); supabase.auth.signOut().then(() => navigate('/')) }
                         }} />
                     </div>
                     <button

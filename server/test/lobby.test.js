@@ -106,7 +106,8 @@ test('кінець гри: хроніка з 1-го раунду, загроза
     ps[1].emit('SURRENDER', { roomCode: code }); await wait(100)
     ps[2].emit('SURRENDER', { roomCode: code }); await wait(100)
     assert.equal(last?.gameOver, true)
-    assert.deepEqual(last.roundLog.map(r => r.round), [1, 2])
+    // Здача не закінчує раунд — обидва здались у 1-му раунді
+    assert.deepEqual(last.roundLog.map(r => r.round), [1, 1])
     assert.ok(last.threat)
 
     let anything = false

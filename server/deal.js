@@ -1,7 +1,7 @@
 // Роздача карток, вибір загрози й підрахунок вироку. Без сокетів — легко тестувати (test/content.test.js)
 const {
     DECKS, ADULT_DECKS, PROFESSION_LEVELS, LEVEL_CHANCE, NO_LEVEL, DISASTER_KINDS, KIND_CARDS,
-    OUTSIDE_NOBODY_CHANCE, OUTSIDE_SCENARIOS, OUTSIDE_HELPS, NEWS_TRUE, NEWS_FALSE,
+    OUTSIDE_NOBODY_CHANCE, OUTSIDE_SCENARIOS, OUTSIDE_HELPS, OUTSIDE_NEWS,
 } = require('./cards')
 const { THREATS } = require('./content')
 
@@ -112,9 +112,9 @@ function playersHolding(hands, list) {
 }
 
 // Загроза під склад: здебільшого така, з якою 1–3 гравці можуть допомогти, — тоді є про що сперечатись.
-// Приблизно третина — зовсім випадкова, щоб загрозу не можна було вгадати за картками
+// Невелика частка — зовсім випадкова, щоб загрозу не можна було вгадати за картками
 function pickThreat(hands, random = Math.random) {
-    if (random() >= 0.3) {
+    if (random() >= 0.15) {
         const fitting = THREATS.filter(t => {
             const n = playersHolding(hands, t.helps)
             return n >= 1 && n <= 3
@@ -137,9 +137,11 @@ function threatVerdict(threat, survivors, bunker) {
         }
     }
     for (const r of bunker?.rooms || []) if (helps.has(r)) matches.push({ who: 'Бункер', what: r })
+    if (bunker?.trait && helps.has(bunker.trait)) matches.push({ who: 'Бункер', what: bunker.trait })
     if (bunker?.trait && hurts.has(bunker.trait)) troubles.push({ who: 'Бункер', what: bunker.trait })
     const score = matches.length - troubles.length
-    const chance = score >= 3 ? 'high' : score >= 1 ? 'medium' : 'low'
+    // Пороги підібрані моделюванням: «високі» досяжні, коли гравці свідомо лишають корисних (≈25% партій)
+    const chance = score >= 2 ? 'high' : score >= 1 ? 'medium' : 'low'
     return { matches, troubles, chance }
 }
 
@@ -147,7 +149,7 @@ function threatVerdict(threat, survivors, bunker) {
 function setupOutside(random = Math.random) {
     const nobody = random() < OUTSIDE_NOBODY_CHANCE
     const scenario = nobody ? null : OUTSIDE_SCENARIOS[Math.floor(random() * OUTSIDE_SCENARIOS.length)]
-    const pool = [...(nobody ? NEWS_FALSE : NEWS_TRUE)]
+    const pool = [...OUTSIDE_NEWS]
     const news = []
     while (news.length < 2 && pool.length > 0) news.push(pool.splice(Math.floor(random() * pool.length), 1)[0])
     return { scenarioId: scenario?.id ?? null, news }

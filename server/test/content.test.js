@@ -101,7 +101,7 @@ test('загроза під склад; вирок рахує і допомог�
     const v = threatVerdict(threat, survivors, { rooms: ['Система фільтрації води'], trait: '' })
     assert.equal(v.matches.length, 3, 'стаж не заважає впізнати професію')
     assert.equal(v.troubles.length, 1)
-    assert.equal(v.chance, 'medium')
+    assert.equal(v.chance, 'high', 'допомагають 3, заважає 1')
 })
 
 test('зовнішній світ: дві звістки; у вироку — правда і хто допоміг шукати', () => {

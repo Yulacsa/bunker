@@ -180,7 +180,7 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
 function targetHint(ability: AbilityCard): string {
     if (ability.timing === 'post_elimination') return 'Спрацює автоматично, якщо тебе виключать голосуванням'
     switch (ability.target) {
-        case 'none': return 'Діє на тебе самого — просто натисни «Застосувати» до кінця голосування'
+        case 'none': return 'Діє на тебе самого — натисни «Застосувати» до початку голосування (під час голосування вже пізно)'
         case 'player': return 'Діє на одного гравця, якого ти обереш'
         case 'player_category': return 'Обираєш гравця і категорію картки'
         case 'two_players': return 'Діє на двох гравців, яких ти обереш'

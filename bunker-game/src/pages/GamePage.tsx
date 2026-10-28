@@ -466,7 +466,9 @@ export default function GamePage() {
             {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
             <div className="phase-banner">
-                {phase === 'vote'
+                {screenPhase === 'tie'
+                    ? '🤝 НІЧИЯ — оберіть разом, що робити далі'
+                    : phase === 'vote'
                     ? `⚡ ГОЛОСУВАННЯ — кого виганяємо?${voteCount ? `  ${voteCount.voted}/${voteCount.total} проголосували` : ''}`
                     : `Раунд ${round} — відкривайте картки`}
                 <div className="next-step" role="status">👉 {getNextStep()}</div>
@@ -523,6 +525,21 @@ export default function GamePage() {
                                 maxRevealsThisRound={maxRevealsThisRound}
                                 onReveal={revealCard}
                             />
+                        )}
+                        {/* «Готовий» — одразу під картками: відкрив картку й натиснув, без гортання до шапки.
+                            На телефоні цю роль виконує нижня панель */}
+                        {screenPhase === 'game' && (
+                            <div className="ready-under-cards">
+                                <button
+                                    className={`btn ready-main${amReady ? ' on' : ''}`}
+                                    onClick={() => socket.emit('TOGGLE_READY', { roomCode })}
+                                    disabled={mustRevealFirst}
+                                    aria-pressed={amReady}
+                                >
+                                    {amReady ? '✓ Готовий' : mustRevealFirst ? 'Спершу відкрий картку' : 'Готовий до голосування'}
+                                    {ready && ` (${ready.readyIds.length}/${ready.needed})`}
+                                </button>
+                            </div>
                         )}
                         {abilitiesEnabled && phase === 'game' && (
                             <AbilityPanel

@@ -69,6 +69,8 @@ export default function LobbyPage() {
     const [fullAttempt, setFullAttempt] = useState('') // імʼя того, хто не зміг зайти
     const [price, setPrice] = useState<Price | null>(null)
     const [buying, setBuying] = useState(false)
+    const [refreshRound, setRefreshRound] = useState(0) // «Перевірити ще раз» — новий цикл перевірок
+    const [refreshGaveUp, setRefreshGaveUp] = useState(false)
 
     useEffect(() => {
         const store = useGameStore.getState()
@@ -187,10 +189,13 @@ export default function LobbyPage() {
         let attempts = 0
         const timer = setInterval(() => {
             socket.emit('REFRESH_VIP', { roomCode })
-            if (++attempts >= 20) clearInterval(timer)
+            if (++attempts >= 20) {
+                clearInterval(timer)
+                setRefreshGaveUp(true) // Stripe затримався — даємо кнопку спробувати ще раз
+            }
         }, 3000)
         return () => clearInterval(timer)
-    }, [payment, canUpgrade, roomCode])
+    }, [payment, canUpgrade, roomCode, refreshRound])
 
     async function expandRoom() {
         setBuying(true)
@@ -282,7 +287,16 @@ export default function LobbyPage() {
                 {showUpgrade && (
                     <div role="status" className="lobby-card" style={{ borderColor: 'var(--accent)', textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', lineHeight: 1.6 }}>
                         {payment === 'success' ? (
-                            <div style={{ color: 'var(--accent)' }}>Оплата пройшла — розширюємо кімнату, зачекай кілька секунд…</div>
+                            refreshGaveUp ? (
+                                <>
+                                    <div>Оплата ще не підтвердилась — так буває, якщо платіжна система затримується.</div>
+                                    <button className="btn sm" style={{ marginTop: '6px' }} onClick={() => { setRefreshGaveUp(false); setRefreshRound(r => r + 1) }}>
+                                        Перевірити ще раз
+                                    </button>
+                                </>
+                            ) : (
+                                <div style={{ color: 'var(--accent)' }}>Оплата пройшла — розширюємо кімнату, зачекай кілька секунд…</div>
+                            )
                         ) : (
                             <>
                                 {fullAttempt && <div style={{ color: 'var(--text)' }}>{fullAttempt} хотів(-ла) зайти, але місць немає</div>}
