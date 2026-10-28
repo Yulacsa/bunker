@@ -34,7 +34,8 @@ export type RoundResult = {
     allPlayers?: Record<string, Player>
     voteBreakdown?: VoteBreakdownEntry[]
     abilityEvents?: AbilityEvent[]
-    finalTie?: boolean
+    // Нічия: далі гравці обирають, що робити (TieDecisionPanel)
+    tieDecision?: boolean
     tiedNames?: string[]
     roundLog?: RoundLogEntry[]
     threat?: string
@@ -44,7 +45,7 @@ export type RoundResult = {
 }
 
 // Загроза в бункері: відкривається на середині гри
-export type Threat = { text: string; helps: string[] }
+export type Threat = { text: string }
 // Хто з тих, хто вижив (або що в бункері), допоможе з загрозою
 export type ThreatVerdict = { matches: { who: string; what: string }[]; chance: 'high' | 'medium' | 'low' }
 
@@ -52,6 +53,18 @@ export type ThreatVerdict = { matches: { who: string; what: string }[]; chance: 
 export type AbilityStats = { total: number; used: number }
 
 export type GamePhase = 'game' | 'vote'
+// Для шапки й нижньої панелі: 'tie' — гравці вирішують, що робити з нічиєю
+export type ScreenPhase = GamePhase | 'tie'
+
+// Нічия: голосуємо, що далі
+export type TieChoice = 'revote' | 'skip' | 'lottery'
+export type TieDecision = {
+    candidates: { id: string; name: string }[]
+    options: TieChoice[]
+    counts: Partial<Record<TieChoice, number>>
+    total: number
+    myChoice?: TieChoice | null
+}
 
 // Щойно відкрита картка — її коротко підсвічуємо
 export type JustRevealed = { playerId: string; category: CardCategory } | null

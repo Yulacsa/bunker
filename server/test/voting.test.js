@@ -58,28 +58,64 @@ test('6 гравців: «Готовий» лише після карти, по 
     assert.equal(result.round, 2)
 })
 
-test('друга нічия, правило «ніхто не вибуває»: раунд іде далі', async () => {
-    const { ps, code } = await makeGame(url, 20, { tieRule: 'none' })
-    let res = null
-    ps[0].on('ROUND_RESULT', r => { res = r })
-    await readyUp(ps, code)
+// Нічия → кожен обирає варіант; повертає TIE_DECISION, отриманий першим гравцем
+async function tieRound(ps, code, category = 'Вік') {
+    const decision = once(ps[0], 'TIE_DECISION')
+    await readyUp(ps, code, category)
     await castVotes(code, cycle(ps))
-    assert.equal(res.tie, true)
-    assert.equal(res.tiedCandidates.length, 4)
-    await readyUp(ps, code, 'Хобі')
-    await castVotes(code, cycle(ps))
-    assert.equal(res.finalTie, true)
-    assert.equal(res.round, 2)
+    return decision
+}
+const choose = async (code, pairs) => {
+    for (const [s, choice] of pairs) s.emit('TIE_CHOICE', { roomCode: code, choice })
+    await wait(150)
+}
+
+test('нічия: більшість обирає «пропустити» — ніхто не вибуває, раунд іде далі; пропуск лише раз за гру', async () => {
+    const { ps, code } = await makeGame(url, 20)
+    const d = await tieRound(ps, code)
+    assert.deepEqual(d.options, ['revote', 'skip', 'lottery'])
+    assert.equal(d.candidates.length, 4)
+
+    // Поки вирішують — «Готовий» не діє
+    let voteStarted = false
+    ps[0].on('VOTE_STARTED', () => { voteStarted = true })
+    for (const s of ps) s.emit('TOGGLE_READY', { roomCode: code })
+    await wait(100)
+    assert.equal(voteStarted, false)
+
+    const decided = once(ps[1], 'TIE_DECIDED')
+    await choose(code, [[ps[0], 'skip'], [ps[1], 'skip'], [ps[2], 'skip']])
+    const r = await decided
+    assert.equal(r.choice, 'skip')
+    assert.equal(r.round, 2)
+    assert.equal(rooms.get(code).players[ps[3].playerId].alive, true)
+
+    const second = await tieRound(ps, code, 'Хобі')
+    assert.deepEqual(second.options, ['revote', 'lottery'], 'вдруге пропустити не можна')
+    const err = once(ps[0], 'TIE_DECIDED', 300)
+    await choose(code, [[ps[0], 'skip']])
+    assert.equal(await err, null, 'недоступний варіант ігнорується')
 })
 
-test('друга нічия, правило «жереб»: вибуває один кандидат', async () => {
-    const { ps, code } = await makeGame(url, 24, { tieRule: 'lottery' })
-    let res = null
-    ps[0].on('ROUND_RESULT', r => { res = r })
-    await readyUp(ps, code)
-    await castVotes(code, cycle(ps))
+test('нічия: голоси за варіанти порівну — переголосування лише між кандидатами', async () => {
+    const { ps, code } = await makeGame(url, 24)
+    await tieRound(ps, code)
+    const decided = once(ps[0], 'TIE_DECIDED')
+    await choose(code, [[ps[0], 'revote'], [ps[1], 'revote'], [ps[2], 'lottery'], [ps[3], 'lottery']])
+    assert.equal((await decided).choice, 'revote')
+    assert.equal(rooms.get(code).tiedCandidates.length, 4)
+
+    const started = once(ps[0], 'VOTE_STARTED')
     await readyUp(ps, code, 'Хобі')
-    await castVotes(code, cycle(ps))
+    assert.equal((await started)?.tiedCandidates.length, 4)
+})
+
+test('нічия: жереб — вибуває один із кандидатів', async () => {
+    const { ps, code } = await makeGame(url, 32)
+    await tieRound(ps, code)
+    const result = once(ps[0], 'ROUND_RESULT')
+    await choose(code, [[ps[0], 'lottery'], [ps[1], 'lottery'], [ps[2], 'lottery']])
+    const res = await result
     assert.ok(res.eliminatedId)
     assert.ok(res.abilityEvents.some(e => e.activatorName === 'Жереб'))
     assert.equal(res.round, 2)

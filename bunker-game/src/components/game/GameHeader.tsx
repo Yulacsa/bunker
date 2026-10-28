@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AbilityStats, GamePhase, ReadyStatus } from '../../game/data'
+import type { AbilityStats, ScreenPhase, ReadyStatus } from '../../game/data'
 import { RulesButton } from '../RulesModal'
 
 type Props = {
@@ -8,7 +8,7 @@ type Props = {
     targetSurvivors: number
     totalPlayers: number
     aliveCount: number
-    phase: GamePhase
+    phase: ScreenPhase
     amAlive: boolean
     amHost: boolean
     amReady: boolean

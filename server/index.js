@@ -521,8 +521,6 @@ const MAX_ROOMS = 2000                   // захист памʼяті серв
 const MAX_ROOMS_PER_MINUTE = 5           // нових кімнат на один акаунт
 const SOCKET_EVENTS_MAX = 40             // подій від одного сокета...
 const SOCKET_EVENTS_WINDOW_MS = 10 * 1000 // ...за 10 секунд
-const REACTIONS = ['😂', '🤨', '👍', '💀', '🔥', '🤥'] // дозволені реакції
-const REACTION_COOLDOWN_MS = 2000      // одна реакція на 2 с від гравця
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // без 0/O, 1/I
 const ROOM_CODE_LENGTH = 5               // 32^5 ≈ 33 млн кодів — перебором не вгадати
 const MAX_FAILED_JOINS = 10              // невдалих спроб ввести код...
@@ -936,6 +934,7 @@ function getReadyStatus(room) {
 // Після кожної зміни (натиснули "Готовий", хтось вийшов чи відключився) — може, вже більшість
 function checkReadyToVote(roomCode, room) {
     if (room.phase !== 'game' || room.pendingEliminatedId || room.pendingRedirectData) return
+    if (room.tieDecision) { tryResolveTieDecision(roomCode, room); return }
     const status = getReadyStatus(room)
     if (status.readyIds.length > 0 && status.readyIds.length >= status.needed) {
         startVote(roomCode, room)
@@ -1079,7 +1078,7 @@ function resolveVote(roomCode, room) {
             // Гравець встиг вийти — просто фіксуємо нічию
             room.tiedCandidates = []
             io.to(roomCode).emit('ROUND_RESULT', {
-                tie: true, finalTie: false, eliminatedId: null,
+                tie: true, eliminatedId: null,
                 players: room.players, revealedCards: room.revealedCards,
                 round: room.round, gameOver: false, survivors: [],
                 voteBreakdown, abilityEvents,
@@ -1122,41 +1121,109 @@ function resolveVote(roomCode, room) {
             ? Object.entries(tally).filter(([, c]) => c === maxVotes).map(([id]) => id)
             : []
 
-        if (room.tiedCandidates?.length > 0) {
-            // Вже було звужене голосування — друга нічия. Правило обрав хост у лобі
-            const candidates = room.tiedCandidates.filter(id => isAlivePlayer(room, id))
-            room.tiedCandidates = []
-            if (room.tieRule === 'lottery' && candidates.length > 0) {
-                const loserId = getRandom(candidates)
-                abilityEvents.push({
-                    activatorName: 'Жереб',
-                    abilityName: 'Друга нічия',
-                    targetName: room.players[loserId].name,
-                })
-                processElimination(roomCode, room, loserId, { voteBreakdown, abilityEvents })
-                return
-            }
-            // "Ніхто не вибуває" — але раунд іде далі, щоб гра не крутилась на місці
-            room.round++
+        room.tiedCandidates = []
+        if (tiedIds.length >= 2) {
+            // Нічия — гравці самі вирішують, що далі
+            startTieDecision(roomCode, room, tiedIds)
             io.to(roomCode).emit('ROUND_RESULT', {
-                tie: true, finalTie: true, eliminatedId: null,
+                tie: true, tieDecision: true, eliminatedId: null,
+                tiedNames: tiedIds.map(id => room.players[id]?.name ?? '?'),
                 players: room.players, revealedCards: room.revealedCards,
                 round: room.round, gameOver: false, survivors: [],
                 voteBreakdown, abilityEvents,
             })
         } else {
-            // Перша нічия — звужуємо кандидатів
-            room.tiedCandidates = tiedIds
+            // Ні за кого не зарахувалось голосів (захист, вето) — просто голосуємо знову
             io.to(roomCode).emit('ROUND_RESULT', {
-                tie: true, finalTie: false, eliminatedId: null,
-                tiedCandidates: tiedIds,
-                tiedNames: tiedIds.map(id => room.players[id]?.name ?? '?'),
+                tie: true, eliminatedId: null,
                 players: room.players, revealedCards: room.revealedCards,
                 round: room.round, gameOver: false, survivors: [],
                 voteBreakdown, abilityEvents,
             })
         }
     }
+}
+
+// ===== РІШЕННЯ ПРО НІЧИЮ =====
+// Варіанти: переголосування між кандидатами, пропуск раунду (раз за гру), жереб
+const TIE_OPTIONS = ['revote', 'skip', 'lottery']
+
+function tieOptions(room) {
+    return TIE_OPTIONS.filter(o => o !== 'skip' || !room.skipUsed)
+}
+
+function startTieDecision(roomCode, room, candidates) {
+    room.tieDecision = { candidates, choices: {} }
+    room.readyVoters = {}
+    io.to(roomCode).emit('TIE_DECISION', tieDecisionInfo(room))
+}
+
+// Що бачать гравці: кандидати, доступні варіанти, скільки за кожен (хто як обрав — таємно)
+function tieDecisionInfo(room, forId) {
+    const d = room.tieDecision
+    if (!d) return null
+    const counts = {}
+    for (const o of tieOptions(room)) counts[o] = 0
+    for (const [pid, c] of Object.entries(d.choices)) if (room.players[pid] && c in counts) counts[c]++
+    return {
+        candidates: d.candidates.map(id => ({ id, name: room.players[id]?.name ?? '?' })),
+        options: tieOptions(room),
+        counts,
+        total: tieDeciders(room).length,
+        myChoice: forId ? d.choices[forId] || null : undefined,
+    }
+}
+
+const tieDeciders = (room) => Object.values(room.players).filter(p => p.alive && p.connected)
+
+// Рішення ухвалено, коли варіант набрав більшість, або коли обрали всі (тоді — найпопулярніший;
+// якщо порівну — ще раз голосуємо між кандидатами: нікого не виганяємо випадково)
+function tryResolveTieDecision(roomCode, room) {
+    const d = room.tieDecision
+    if (!d) return
+    const deciders = tieDeciders(room)
+    const info = tieDecisionInfo(room)
+    const needed = Math.floor(deciders.length / 2) + 1
+    let choice = Object.keys(info.counts).find(o => info.counts[o] >= needed)
+    const chosen = deciders.filter(p => d.choices[p.id]).length
+    if (!choice && deciders.length > 0 && chosen < deciders.length) {
+        io.to(roomCode).emit('TIE_DECISION', info)
+        return
+    }
+    if (!choice) {
+        const max = Math.max(...Object.values(info.counts))
+        const top = Object.keys(info.counts).filter(o => info.counts[o] === max)
+        choice = top.length === 1 ? top[0] : 'revote'
+    }
+    applyTieDecision(roomCode, room, choice)
+}
+
+function applyTieDecision(roomCode, room, choice) {
+    const candidates = room.tieDecision.candidates.filter(id => isAlivePlayer(room, id))
+    room.tieDecision = null
+    room.readyVoters = {}
+    if (choice === 'lottery' && candidates.length > 0) {
+        const loserId = getRandom(candidates)
+        io.to(roomCode).emit('TIE_DECIDED', { choice, round: room.round })
+        processElimination(roomCode, room, loserId, {
+            abilityEvents: [{ activatorName: 'Жереб', abilityName: 'Нічия', targetName: room.players[loserId].name }],
+        })
+        return
+    }
+    if (choice === 'skip') {
+        room.skipUsed = true
+        room.round++
+    } else {
+        // Перегосування: голосуємо лише між тими, хто ще в грі
+        room.tiedCandidates = candidates.length >= 2 ? candidates : []
+    }
+    io.to(roomCode).emit('TIE_DECIDED', {
+        choice: choice === 'lottery' ? 'revote' : choice,
+        round: room.round,
+        tiedNames: room.tiedCandidates.map(id => room.players[id]?.name ?? '?'),
+    })
+    io.to(roomCode).emit('READY_UPDATE', getReadyStatus(room))
+    scheduleSave()
 }
 
 // Перенаправлення: виключаємо обраного (активатором або таймером)
@@ -1175,7 +1242,7 @@ function confirmRedirect(roomCode, room, targetId) {
     if (!targetId) {
         // Усі, хто голосував, уже вийшли — раунд без виключення
         io.to(roomCode).emit('ROUND_RESULT', {
-            tie: true, finalTie: false, eliminatedId: null,
+            tie: true, eliminatedId: null,
             players: room.players, revealedCards: room.revealedCards,
             round: room.round, gameOver: false, survivors: [],
             voteBreakdown, abilityEvents,
@@ -1261,6 +1328,7 @@ function isGameOver(room) {
 // Кінець гри: відкриваємо всі карти й запамʼятовуємо результат (для тих, хто оновить сторінку)
 function markGameEnded(room) {
     room.phase = 'ended' // після кінця гри дії гравців більше не приймаються
+    room.tieDecision = null
     clearRoomTimer(room, 'revote')
     clearRoomTimer(room, 'redirect')
     room.pendingEliminatedId = null
@@ -1285,7 +1353,7 @@ function maybeRevealThreat(roomCode, room) {
     const toEliminate = total - room.targetSurvivors
     if (eliminated < Math.ceil(toEliminate / 2)) return
     room.threatRevealed = true
-    io.to(roomCode).emit('THREAT_REVEALED', room.threat)
+    io.to(roomCode).emit('THREAT_REVEALED', { text: room.threat.text })
 }
 
 // Хто з тих, хто вижив (і що в бункері), допоможе впоратися із загрозою
@@ -1441,7 +1509,7 @@ io.on('connection', (socket) => {
         io.to(roomCode).emit('ROOM_INFO', roomInfo(roomCode, room))
     })
 
-    on('START_GAME', ({ roomCode, abilitiesEnabled, adultContent, tieRule }) => {
+    on('START_GAME', ({ roomCode, abilitiesEnabled, adultContent }) => {
         const room = getRoom(roomCode)
         if (!room || room.hostId !== me) return
         if (room.phase !== 'lobby') return
@@ -1452,8 +1520,9 @@ io.on('connection', (socket) => {
 
         // Режим 18+ — вибір хоста, за замовчуванням вимкнений
         room.adultContent = adultContent === true
-        // Друга нічия поспіль: 'lottery' — жереб серед кандидатів, 'none' — ніхто не вибуває
-        room.tieRule = tieRule === 'lottery' ? 'lottery' : 'none'
+        // Нічию вирішують самі гравці; пропустити раунд можна лише раз за гру
+        room.tieDecision = null
+        room.skipUsed = false
 
         // Генеруємо картки без дублікатів
         const usedPerCategory = {}
@@ -1533,10 +1602,12 @@ io.on('connection', (socket) => {
             blockedReveal: room.blockedRevealCurrent === me,
             disaster: room.disaster,
             disasterDesc: DISASTER_DESCRIPTIONS[room.disaster] || '',
-            threat: room.threatRevealed ? room.threat : null,
+            // Лише назва: що допоможе — гравці вирішують самі, а гра покаже в кінці
+            threat: room.threatRevealed ? { text: room.threat.text } : null,
             bunker: room.bunker,
             phase: room.phase,
             tiedCandidates: room.tiedCandidates,
+            tieDecision: tieDecisionInfo(room, me),
             myVote: room.votes[me] || '',
             voteBlocked: room.blockedVoters.has(me),
             voteCount: room.phase === 'vote'
@@ -1830,12 +1901,22 @@ io.on('connection', (socket) => {
 
     // Голосування стартує, коли більшість живих гравців натиснула "Готовий" —
     // один гравець більше не може зірвати обговорення
+    // Голос за те, що робити з нічиєю (можна передумати, поки рішення не ухвалене)
+    on('TIE_CHOICE', ({ roomCode, choice }) => {
+        const room = getRoom(roomCode)
+        if (!room || room.phase !== 'game' || !room.tieDecision) return
+        if (!isAlivePlayer(room, me) || !tieOptions(room).includes(choice)) return
+        room.tieDecision.choices[me] = choice
+        socket.emit('MY_TIE_CHOICE', { choice })
+        tryResolveTieDecision(roomCode, room)
+    })
+
     on('TOGGLE_READY', ({ roomCode }) => {
         const room = getRoom(roomCode)
         if (!room || room.phase !== 'game') return
         if (!isAlivePlayer(room, me)) return
         // Поки чекаємо рішення про перевибори / перенаправлення — нове голосування не почати
-        if (room.pendingEliminatedId || room.pendingRedirectData) return
+        if (room.pendingEliminatedId || room.pendingRedirectData || room.tieDecision) return
         if (room.readyVoters[me]) {
             delete room.readyVoters[me]
         } else {
@@ -1892,6 +1973,7 @@ io.on('connection', (socket) => {
         room.pendingEliminatedId = null
         room.pendingRedirectData = null
         room.tiedCandidates = []
+        room.tieDecision = null
         room.roundLog = []
         room.finalResult = null
         room.readyVoters = {}
@@ -1901,25 +1983,12 @@ io.on('connection', (socket) => {
         io.to(roomCode).emit('PLAYERS_UPDATE', room.players)
     })
 
-    // Швидкі реакції на гравця: лише фіксовані емодзі (без тексту — нічого модерувати)
-    // і не частіше однієї на REACTION_COOLDOWN_MS від гравця. Нічого не зберігаємо
-    let lastReactionAt = 0
-    on('REACT', ({ roomCode, targetId, emoji }) => {
-        const room = getRoom(roomCode)
-        if (!room || room.phase === 'lobby' || !room.players[me]) return
-        if (!REACTIONS.includes(emoji) || !isAlivePlayer(room, targetId)) return
-        const now = Date.now()
-        if (now - lastReactionAt < REACTION_COOLDOWN_MS) return
-        lastReactionAt = now
-        io.to(roomCode).emit('REACTION', { fromName: room.players[me].name, targetId, emoji })
-    })
-
     on('SURRENDER', ({ roomCode }) => {
         const room = getRoom(roomCode)
         if (!room || room.phase !== 'game') return
         if (!isAlivePlayer(room, me)) return
         // Поки чекаємо рішення про перевибори / перенаправлення, інакше за раунд вибуде двоє
-        if (room.pendingEliminatedId || room.pendingRedirectData) {
+        if (room.pendingEliminatedId || room.pendingRedirectData || room.tieDecision) {
             socket.emit('ACTION_ERROR', { message: 'Зачекай, поки завершиться поточне рішення' })
             return
         }

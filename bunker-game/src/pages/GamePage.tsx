@@ -5,7 +5,7 @@ import socket from '../lib/socket'
 import { shareOrCopy } from '../lib/share'
 import type { Player, CardCategory, AbilityCard } from '../types'
 import { CATEGORIES } from '../game/data'
-import type { AbilityStats, CardValues, GamePhase, JustRevealed, ReadyStatus, RevealedCards, RoundResult, Threat } from '../game/data'
+import type { AbilityStats, CardValues, GamePhase, JustRevealed, ReadyStatus, RevealedCards, RoundResult, Threat, TieChoice, TieDecision } from '../game/data'
 import BunkerInfo from '../components/game/BunkerInfo'
 import ThreatBanner from '../components/game/ThreatBanner'
 import ConfirmDialog from '../components/game/ConfirmDialog'
@@ -23,8 +23,8 @@ import PlayerExtras from '../components/game/PlayerExtras'
 import RulesModal from '../components/RulesModal'
 import MobileActionBar from '../components/game/MobileActionBar'
 import { getAttention } from '../lib/attention'
-import { useNotes } from '../game/notes'
-import type { Reaction } from '../game/notes'
+import { useMarks } from '../game/notes'
+import TieDecisionPanel from '../components/game/TieDecisionPanel'
 
 const CHANCE_TEXT = { high: 'високі', medium: 'середні', low: 'низькі' } as const
 
@@ -38,9 +38,8 @@ export default function GamePage() {
     const bunker = useGameStore(s => s.bunker)
     const myId = useGameStore(s => s.myId)
     const notifIdRef = useRef(0)
-    const reactionIdRef = useRef(0)
-    // Мої нотатки про гравців — лише в цьому браузері
-    const { notes, updateNote } = useNotes(roomCode)
+    // Мої позначки про гравців — лише в цьому браузері
+    const { marks, setMark } = useMarks(roomCode)
 
     const [loaded, setLoaded] = useState(false)
     const [players, setPlayers] = useState<Record<string, Player>>({})
@@ -82,7 +81,7 @@ export default function GamePage() {
     const [confirm, setConfirm] = useState<Confirm>(null)
     const [notifications, setNotifications] = useState<Notification[]>([])
     const [shareStatus, setShareStatus] = useState('')
-    const [reactions, setReactions] = useState<Reaction[]>([])
+    const [tieDecision, setTieDecision] = useState<TieDecision | null>(null)
     const [showRules, setShowRules] = useState(false)
     // Міняється на кожен новий стан від сервера — скидає внутрішній стан панелей (вибір картки, здібності)
     const [panelsKey, setPanelsKey] = useState(0)
@@ -117,6 +116,7 @@ export default function GamePage() {
             setIsBlockedReveal(!!s.blockedReveal)
             setPhase(s.phase === 'vote' ? 'vote' : 'game')
             setTiedCandidates(s.tiedCandidates ?? [])
+            setTieDecision(s.tieDecision ?? null)
             setMyVote(s.myVote ?? '')
             setVoteBlocked(!!s.voteBlocked)
             setVoteCount(s.voteCount ?? null)
@@ -203,7 +203,7 @@ export default function GamePage() {
                 getAttention('🏁 Гру завершено — БУНКЕР')
             }
             setRoundResult({
-                tie: r.tie, finalTie: r.finalTie, tiedNames: r.tiedNames,
+                tie: r.tie, tieDecision: r.tieDecision, tiedNames: r.tiedNames,
                 eliminatedName: r.eliminatedName, eliminatedCards: r.eliminatedCards,
                 gameOver: r.gameOver, survivors: r.survivors,
                 allRevealedCards: r.revealedCards, allPlayers: r.players,
@@ -213,11 +213,25 @@ export default function GamePage() {
             })
         })
 
-        // Реакція когось на гравця — показуємо біля його картки 4 секунди
-        socket.on('REACTION', (r: Omit<Reaction, 'id'>) => {
-            const id = ++reactionIdRef.current
-            setReactions(prev => [...prev, { ...r, id }])
-            setTimeout(() => setReactions(prev => prev.filter(x => x.id !== id)), 4000)
+        // Нічия: усі обирають, що далі
+        socket.on('TIE_DECISION', (d: TieDecision) => {
+            // myChoice сервер шле лише особисто — у спільних оновленнях зберігаємо свій вибір
+            setTieDecision(prev => ({ ...d, myChoice: d.myChoice !== undefined ? d.myChoice : prev?.myChoice ?? null }))
+            setPhase('game')
+        })
+        socket.on('MY_TIE_CHOICE', ({ choice }: { choice: TieChoice }) => {
+            setTieDecision(prev => prev ? { ...prev, myChoice: choice } : prev)
+        })
+        socket.on('TIE_DECIDED', (r: { choice: TieChoice; round: number; tiedNames?: string[] }) => {
+            setTieDecision(null)
+            setRound(r.round)
+            if (r.choice === 'skip') {
+                setTiedCandidates([])
+                pushNotif('⏭ Раунд пропущено — ніхто не вибуває. Відкривайте картки далі')
+            } else if (r.choice === 'revote') {
+                const between = r.tiedNames?.length ? `: лише між ${r.tiedNames.join(', ')}` : ''
+                pushNotif(`🔁 Переголосування${between}. Коли більшість готова — голосуємо`)
+            }
         })
 
         socket.on('ABILITY_STATS', (st: AbilityStats) => setAbilityStats(st))
@@ -258,7 +272,7 @@ export default function GamePage() {
             for (const ev of ['disconnect', 'ACTION_ERROR', 'MY_ABILITY_UPDATE', 'GAME_STARTED', 'CARD_REVEALED', 'VOTE_STARTED',
                 'READY_UPDATE', 'ROUND_RESULT', 'VOTE_COUNT', 'MY_CARDS_UPDATE', 'REVEALED_CARDS_UPDATE', 'ABILITY_USED',
                 'PEEK_RESULT', 'REDIRECT_CHOICE', 'REVOTE_AVAILABLE', 'REVEAL_BLOCKED', 'VOTE_BLOCKED', 'PLAYERS_UPDATE',
-                'ROOM_CLOSED', 'GAME_RESTARTED', 'REACTION', 'ABILITY_STATS', 'THREAT_REVEALED']) {
+                'ROOM_CLOSED', 'GAME_RESTARTED', 'TIE_DECISION', 'MY_TIE_CHOICE', 'TIE_DECIDED', 'ABILITY_STATS', 'THREAT_REVEALED']) {
                 socket.off(ev)
             }
         }
@@ -329,6 +343,8 @@ export default function GamePage() {
     const hasClosedCards = CATEGORIES.some(cat => !myRevealed[cat])
     const mustRevealFirst = !amReady && revealsThisRound === 0 && hasClosedCards && !isBlockedReveal
 
+    const screenPhase = tieDecision ? 'tie' as const : phase
+
     // Підказка «що робити зараз» — один конкретний наступний крок для мене
     function getNextStep(): string {
         if (redirectChoices.length > 0) return 'Обери, кого виключити замість тебе — на це 30 секунд'
@@ -336,6 +352,7 @@ export default function GamePage() {
             return 'Вирішуй: використати «Перевибори» чи прийняти виключення — на це 30 секунд'
         }
         if (!amAlive) return 'Тебе вигнано. Можна спостерігати й далі читати картки інших'
+        if (tieDecision) return tieDecision.myChoice ? 'Твій вибір прийнято. Чекаємо, що вирішать інші' : 'Нічия! Обери внизу, що робити далі'
         if (phase === 'vote') {
             const progress = voteCount ? ` (${voteCount.voted}/${voteCount.total})` : ''
             if (voteBlocked) return `Цього раунду ти не голосуєш — тебе заблокували. Чекаємо інших${progress}`
@@ -419,7 +436,7 @@ export default function GamePage() {
                 targetSurvivors={targetSurvivors}
                 totalPlayers={Object.keys(players).length}
                 aliveCount={alivePlayers.length}
-                phase={phase}
+                phase={screenPhase}
                 amAlive={amAlive}
                 amHost={amHost}
                 amReady={amReady}
@@ -465,19 +482,20 @@ export default function GamePage() {
                             isReady={phase === 'game' && !!ready?.readyIds.includes(player.id)}
                             justRevealedCategory={justRevealed?.playerId === player.id ? justRevealed.category : null}
                             onSelect={() => setSelectedVoteTarget(player.id)}
-                            extra={
-                                <PlayerExtras
-                                    isMe={player.id === myId}
-                                    canReact={player.alive}
-                                    note={notes[player.id]}
-                                    reactions={reactions.filter(r => r.targetId === player.id)}
-                                    onNoteChange={(change) => updateNote(player.id, change)}
-                                    onReact={(emoji) => socket.emit('REACT', { roomCode, targetId: player.id, emoji })}
-                                />
-                            }
+                            extra={player.id !== myId && (
+                                <PlayerExtras mark={marks[player.id] ?? null} onMarkChange={(mark) => setMark(player.id, mark)} />
+                            )}
                         />
                     ))}
                 </div>
+
+                {tieDecision && (
+                    <TieDecisionPanel
+                        decision={tieDecision}
+                        canChoose={amAlive}
+                        onChoose={(choice) => socket.emit('TIE_CHOICE', { roomCode, choice })}
+                    />
+                )}
 
                 {amAlive && (
                     <div className="my-actions" id="my-actions">
@@ -519,7 +537,7 @@ export default function GamePage() {
 
             {amAlive && (
                 <MobileActionBar
-                    phase={phase}
+                    phase={screenPhase}
                     amReady={amReady}
                     mustRevealFirst={mustRevealFirst}
                     ready={ready}

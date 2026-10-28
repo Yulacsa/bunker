@@ -9,10 +9,11 @@ import type { Price } from '../lib/api'
 import type { Bunker, Player } from '../types'
 
 const FREE_MAX = 8 // ліміт безкоштовної кімнати до відповіді сервера (ROOM_INFO)
+const MIN_PLAYERS = 4
 
 type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string }
 
-// Перемикач налаштувань кімнати (здібності, 18+, друга нічия) з коротким поясненням.
+// Перемикач налаштувань кімнати (здібності, 18+) з коротким поясненням.
 // Справжня кнопка з role="switch" — працює з клавіатури й екранним читачем
 function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (value: boolean) => void; label: string; hint: string }) {
     return (
@@ -21,7 +22,7 @@ function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (value: 
             role="switch"
             aria-checked={on}
             onClick={() => onChange(!on)}
-            style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', userSelect: 'none', fontFamily: 'var(--font-mono)', fontSize: '13px', color: on ? 'var(--accent)' : 'var(--text2)', background: 'none', border: 'none', padding: '4px 0', textAlign: 'left', maxWidth: '320px' }}
+            style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', userSelect: 'none', fontFamily: 'var(--font-mono)', fontSize: '13px', color: on ? 'var(--accent)' : 'var(--text2)', background: 'none', border: 'none', padding: '4px 0', textAlign: 'left', width: '100%' }}
         >
             <span style={{
                 display: 'inline-flex', alignItems: 'center',
@@ -57,8 +58,6 @@ export default function LobbyPage() {
     const [maxPlayers, setMaxPlayers] = useState(FREE_MAX) // ліміт кімнати від сервера
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
     const [adultContent, setAdultContent] = useState(false)
-    // Друга нічия поспіль: увімкнено — жереб серед кандидатів, вимкнено — ніхто не вибуває
-    const [tieLottery, setTieLottery] = useState(false)
     const [errorMsg, setErrorMsg] = useState('')
     const [inviteStatus, setInviteStatus] = useState('')
     const [showRules, setShowRules] = useState(false)
@@ -211,127 +210,118 @@ export default function LobbyPage() {
         }
     }
 
+    const missing = Math.max(0, MIN_PLAYERS - playerList.length)
+
     return (
-        <div className="screen" style={{ justifyContent: 'flex-start', padding: '20px 16px' }}>
+        <div className="screen lobby-screen">
             {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
-            <div className="lobby-header">
-                <div>
-                    <div style={{ fontFamily: 'var(--font-title)', fontSize: '28px', color: 'var(--accent)' }}>БУНКЕР</div>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginTop: '4px' }}>
-                        Код: <span style={{ color: 'var(--accent)', fontSize: '24px', fontWeight: 600, letterSpacing: '0.2em' }}>{roomCode || '...'}</span>
+            <div className="lobby-wrap">
+                <header className="lobby-top">
+                    <div className="lobby-logo">БУНКЕР</div>
+                    <div className="lobby-top-actions">
+                        <RulesButton onClick={() => setShowRules(true)} />
+                        <button className="btn sm grey" onClick={leaveRoom}>← Вийти</button>
                     </div>
-                    {roomCode && (
-                        <button className="btn sm" style={{ marginTop: '8px' }} onClick={invite}>
-                            🔗 Запросити друзів
-                        </button>
-                    )}
-                    <div style={{ fontSize: '12px', color: 'var(--text3)', marginTop: '6px' }} role="status">
+                </header>
+
+                <section className="lobby-card lobby-code">
+                    <div className="lobby-label">Код кімнати</div>
+                    <div className="lobby-code-value">{roomCode || '…'}</div>
+                    {roomCode && <button className="btn sm" onClick={invite}>🔗 Запросити друзів</button>}
+                    <div className="lobby-hint" role="status">
                         {inviteStatus || 'Надішли посилання в чат — друзі потраплять одразу в кімнату'}
                     </div>
-                </div>
-
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <RulesButton onClick={() => setShowRules(true)} />
-                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)' }}>
-                        Гравців: {playerList.length} / {limitLabel}
+                    <div className={`lobby-badge${roomIsVip ? ' vip' : ''}`}>
+                        {roomIsVip ? `★ Преміум-кімната · до ${maxPlayers} гравців` : `Безкоштовна кімната · до ${maxPlayers} гравців`}
                     </div>
-                    {amHost ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' }}>
-                            {/* Тоглер здібностей — тільки для преміум хоста */}
+                </section>
+
+                <section className="lobby-section">
+                    <div className="lobby-section-head">
+                        <span className="lobby-label">Гравці</span>
+                        <span className="lobby-count">{playerList.length} / {limitLabel}</span>
+                    </div>
+                    <div className="players-grid">
+                        {Array.from({ length: slots }).map((_, i) => {
+                            const p = playerList[i]
+                            if (!p) {
+                                return (
+                                    <div key={i} className="player-slot">
+                                        <div className="slot-num">{i + 1}</div>
+                                        <div className="slot-name empty">вільно</div>
+                                    </div>
+                                )
+                            }
+                            return (
+                                <div key={p.id} className={`player-slot filled${p.id === myId ? ' me' : ''}`}>
+                                    <div className="slot-num">{i + 1}</div>
+                                    <div className="slot-name">{p.name}{p.isHost ? ' 👑' : ''}</div>
+                                    {p.connected === false && <div className="slot-you" style={{ color: 'var(--text3)' }}>відключився</div>}
+                                    {p.id === myId && <div className="slot-you">це ти</div>}
+                                </div>
+                            )
+                        })}
+                    </div>
+                </section>
+
+                {amHost && (
+                    <section className="lobby-card">
+                        <div className="lobby-label" style={{ marginBottom: '8px' }}>Налаштування гри</div>
+                        <div className="lobby-settings">
                             {roomIsVip ? (
                                 <Toggle on={abilitiesEnabled} onChange={setAbilitiesEnabled} label="★ Режим здібностей" hint="Кільком гравцям дістанеться таємна спецкарта" />
                             ) : (
-                                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: '4px', padding: '4px 10px' }}>
-                                    ★ Режим здібностей — тільки преміум
-                                </div>
+                                <div className="lobby-hint" style={{ padding: '4px 0' }}>★ Режим здібностей — лише в преміум-кімнаті</div>
                             )}
-                            <Toggle on={adultContent} onChange={setAdultContent} label="Карти 18+" hint="Додає дорослі карти, а також важкі теми: насильство, наркотики, алкоголь" />
-                            <Toggle on={tieLottery} onChange={setTieLottery} label="Друга нічия: жереб" hint={tieLottery ? 'Після двох нічиїх поспіль вибуває випадковий кандидат' : 'Після двох нічиїх поспіль ніхто не вибуває'} />
+                            <Toggle on={adultContent} onChange={setAdultContent} label="Карти 18+" hint="Дорослі карти й важкі теми: насильство, наркотики, алкоголь" />
+                        </div>
+                    </section>
+                )}
+
+                {showUpgrade && (
+                    <div role="status" className="lobby-card" style={{ borderColor: 'var(--accent)', textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', lineHeight: 1.6 }}>
+                        {payment === 'success' ? (
+                            <div style={{ color: 'var(--accent)' }}>Оплата пройшла — розширюємо кімнату, зачекай кілька секунд…</div>
+                        ) : (
+                            <>
+                                {fullAttempt && <div style={{ color: 'var(--text)' }}>{fullAttempt} хотів(-ла) зайти, але місць немає</div>}
+                                {payment === 'cancel' && <div>Оплату скасовано — кімната лишилась безкоштовною</div>}
+                                <div>★ Преміум розширить кімнату до 30 гравців і відкриє режим здібностей</div>
+                                <button className="btn sm" style={{ marginTop: '6px' }} onClick={expandRoom} disabled={buying}>
+                                    {buying ? 'Відкриваємо оплату…' : `Розширити кімнату${price ? ` — ${formatPrice(price)}` : ''}`}
+                                </button>
+                                <div style={{ color: 'var(--text3)', marginTop: '4px' }}>Гравці зачекають у лобі, поки ти оплачуєш</div>
+                            </>
+                        )}
+                    </div>
+                )}
+
+                {(errorMsg || disconnected) && (
+                    <div role="alert" className="lobby-hint" style={{ color: 'var(--red2)', textAlign: 'center' }}>
+                        {disconnected ? 'Звʼязок із сервером втрачено — перепідключаємось...' : errorMsg}
+                    </div>
+                )}
+
+                <div className="lobby-start">
+                    {amHost ? (
+                        <>
                             <button
-                                className="btn sm"
-                                disabled={playerList.length < 4}
-                                onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false, adultContent, tieRule: tieLottery ? 'lottery' : 'none' })}
-                                title={playerList.length < 4 ? 'Потрібно мінімум 4 гравці' : ''}
+                                className="btn lobby-start-btn"
+                                disabled={missing > 0}
+                                onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false, adultContent })}
                             >
                                 Почати гру
                             </button>
-                        </div>
-                    ) : (
-                        <div style={{ fontSize: '12px', color: 'var(--text3)' }}>Чекаємо, поки хост почне…</div>
-                    )}
-                </div>
-            </div>
-
-            <div className="players-grid">
-                {Array.from({ length: slots }).map((_, i) => {
-                    const p = playerList[i]
-                    if (p) {
-                        return (
-                            <div key={p.id} className="player-slot filled">
-                                <div className="slot-num">{i + 1}</div>
-                                <div className="slot-name">
-                                    {p.name}{p.isHost ? ' 👑' : ''}{p.connected === false ? ' (відключився)' : ''}
-                                </div>
-                                {p.id === myId && (
-                                    <div className="slot-you">← ТИ</div>
-                                )}
+                            <div className="lobby-hint">
+                                {missing > 0 ? `Ще потрібно гравців: ${missing} (мінімум ${MIN_PLAYERS})` : 'Усі на місці? Тоді починай!'}
                             </div>
-                        )
-                    }
-                    return (
-                        <div key={i} className="player-slot">
-                            <div className="slot-num" style={{ color: 'var(--text3)' }}>{i + 1}</div>
-                            <div className="slot-name" style={{ color: 'var(--text3)', fontSize: '12px' }}>Вільне місце</div>
-                        </div>
-                    )
-                })}
-            </div>
-
-            <div style={{ marginTop: '16px', textAlign: 'center', fontSize: '13px', color: 'var(--text2)', fontFamily: 'var(--font-mono)' }}>
-                Мінімум 4 гравці для початку
-            </div>
-
-            {(errorMsg || disconnected) && (
-                <div style={{ marginTop: '10px', textAlign: 'center', fontSize: '12px', color: 'var(--red2)', fontFamily: 'var(--font-mono)' }}>
-                    {disconnected ? 'Звʼязок із сервером втрачено — перепідключаємось...' : errorMsg}
-                </div>
-            )}
-
-            <div style={{ marginTop: '10px', textAlign: 'center' }}>
-                {roomIsVip ? (
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '4px 10px' }}>
-                        ★ ПРЕМІУМ КІМНАТА — до {maxPlayers} гравців і режим здібностей
-                    </span>
-                ) : (
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: '4px', padding: '4px 10px' }}>
-                        Безкоштовна кімната — до {maxPlayers} гравців
-                    </span>
-                )}
-            </div>
-
-            {showUpgrade && (
-                <div role="status" style={{ marginTop: '12px', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 12px', textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', lineHeight: 1.6 }}>
-                    {payment === 'success' ? (
-                        <div style={{ color: 'var(--accent)' }}>Оплата пройшла — розширюємо кімнату, зачекай кілька секунд…</div>
-                    ) : (
-                        <>
-                            {fullAttempt && <div style={{ color: 'var(--text)' }}>{fullAttempt} хотів(-ла) зайти, але місць немає</div>}
-                            {payment === 'cancel' && <div>Оплату скасовано — кімната лишилась безкоштовною</div>}
-                            <div>★ Преміум розширить кімнату до 30 гравців і відкриє режим здібностей</div>
-                            <button className="btn sm" style={{ marginTop: '6px' }} onClick={expandRoom} disabled={buying}>
-                                {buying ? 'Відкриваємо оплату…' : `Розширити кімнату${price ? ` — ${formatPrice(price)}` : ''}`}
-                            </button>
-                            <div style={{ color: 'var(--text3)', marginTop: '4px' }}>Гравці зачекають у лобі, поки ти оплачуєш</div>
                         </>
+                    ) : (
+                        <div className="lobby-hint">Чекаємо, поки хост почне гру…</div>
                     )}
                 </div>
-            )}
-
-            <div style={{ marginTop: '12px', textAlign: 'center' }}>
-                <button className="btn sm grey" onClick={leaveRoom}>← Вийти</button>
             </div>
-
         </div>
     )
 }

@@ -149,14 +149,7 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, sh
                 ) : result.tie ? (
                     <>
                         <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '40px', color: 'var(--accent)', letterSpacing: '0.1em' }}>НІЧИЯ!</h2>
-                        {result.finalTie ? (
-                            <>
-                                <div className="elim-name" style={{ fontSize: '14px' }}>Двічі нічия — ніхто не вибуває цього разу</div>
-                                <div style={{ ...line, color: 'var(--text3)', marginBottom: '16px', lineHeight: 1.6 }}>
-                                    Починається новий раунд: відкривайте картки й голосуйте знову
-                                </div>
-                            </>
-                        ) : (
+                        {result.tieDecision ? (
                             <>
                                 <div className="elim-name" style={{ fontSize: '14px' }}>Голоси розділились</div>
                                 {result.tiedNames && result.tiedNames.length > 0 && (
@@ -165,18 +158,17 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, sh
                                     </div>
                                 )}
                                 <div style={{ ...line, color: 'var(--text3)', marginBottom: '16px', lineHeight: 1.6 }}>
-                                    Повторне голосування — тільки між ними
+                                    Тепер усі разом вирішують: переголосувати між ними, пропустити раунд чи кинути жереб
                                 </div>
                             </>
+                        ) : (
+                            <div style={{ ...line, color: 'var(--text3)', marginBottom: '16px', lineHeight: 1.6 }}>
+                                Жоден голос не зарахувався — голосуємо знову, коли більшість буде готова
+                            </div>
                         )}
                         <VoteBreakdown items={result.voteBreakdown} />
                         <AbilityEventsList items={result.abilityEvents} />
-                        {!result.finalTie && (
-                            <div style={{ ...line, color: 'var(--text3)', marginBottom: '10px' }}>
-                                Кандидати можуть виправдатись. Повторне голосування почнеться, коли більшість натисне «Готовий до голосування».
-                            </div>
-                        )}
-                        <button className="btn" onClick={onClose} autoFocus>Зрозуміло</button>
+                        <button className="btn" onClick={onClose} autoFocus>{result.tieDecision ? 'До вибору' : 'Зрозуміло'}</button>
                     </>
                 ) : (
                     <>

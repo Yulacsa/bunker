@@ -2,17 +2,16 @@ import { useState } from 'react'
 
 // Особисті позначки про інших гравців — бачиш лише ти, зберігаються в цьому браузері
 export type NoteMark = 'ally' | 'doubt' | 'suspect' | null
-export type PlayerNote = { mark: NoteMark; text: string }
 
 export const MARKS: { value: Exclude<NoteMark, null>; icon: string; label: string }[] = [
-    { value: 'ally', icon: '🟢', label: 'Союзник' },
+    { value: 'ally', icon: '🟢', label: 'Потрібен у бункері' },
     { value: 'doubt', icon: '🟡', label: 'Сумнів' },
-    { value: 'suspect', icon: '🔴', label: 'Підозрюю' },
+    { value: 'suspect', icon: '🔴', label: 'Не потрібен' },
 ]
 
-const storageKey = (roomCode: string) => `bunker-notes-${roomCode}`
+const storageKey = (roomCode: string) => `bunker-marks-${roomCode}`
 
-function load(roomCode: string): Record<string, PlayerNote> {
+function load(roomCode: string): Record<string, NoteMark> {
     try {
         return JSON.parse(localStorage.getItem(storageKey(roomCode)) || '{}')
     } catch {
@@ -20,22 +19,17 @@ function load(roomCode: string): Record<string, PlayerNote> {
     }
 }
 
-// Нотатки цієї кімнати: { playerId → позначка і текст }
-export function useNotes(roomCode: string) {
-    const [notes, setNotes] = useState<Record<string, PlayerNote>>(() => load(roomCode))
+// Позначки цієї кімнати: { playerId → позначка }
+export function useMarks(roomCode: string) {
+    const [marks, setMarks] = useState<Record<string, NoteMark>>(() => load(roomCode))
 
-    function updateNote(playerId: string, change: Partial<PlayerNote>) {
-        setNotes(prev => {
-            const current: PlayerNote = prev[playerId] ?? { mark: null, text: '' }
-            const next = { ...prev, [playerId]: { ...current, ...change } }
+    function setMark(playerId: string, mark: NoteMark) {
+        setMarks(prev => {
+            const next = { ...prev, [playerId]: mark }
             try { localStorage.setItem(storageKey(roomCode), JSON.stringify(next)) } catch { /* приватний режим */ }
             return next
         })
     }
 
-    return { notes, updateNote }
+    return { marks, setMark }
 }
-
-// Швидкі реакції — той самий набір, що на сервері (REACTIONS у server/index.js)
-export const REACTIONS = ['😂', '🤨', '👍', '💀', '🔥', '🤥']
-export type Reaction = { id: number; targetId: string; emoji: string; fromName: string }

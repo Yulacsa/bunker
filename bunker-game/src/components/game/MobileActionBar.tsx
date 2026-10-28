@@ -1,7 +1,7 @@
-import type { GamePhase, ReadyStatus } from '../../game/data'
+import type { ScreenPhase, ReadyStatus } from '../../game/data'
 
 type Props = {
-    phase: GamePhase
+    phase: ScreenPhase
     amReady: boolean
     mustRevealFirst: boolean
     ready: ReadyStatus | null
@@ -39,6 +39,8 @@ export default function MobileActionBar(props: Props) {
                     {ready && ` ${ready.readyIds.length}/${ready.needed}`}
                 </button>
             )}
+
+            {phase === 'tie' && <span className="mobile-bar-note">Нічия — обери, що далі</span>}
 
             {phase === 'vote' && (
                 voteBlocked || hasVoted ? (

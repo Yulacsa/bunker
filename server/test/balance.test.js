@@ -70,8 +70,9 @@ test('Загроза таємна до середини гри, потім ві�
     await readyUp(ps, code)
     await castVotes(code, [[ps[0], ps[3]], [ps[1], ps[3]], [ps[2], ps[3]], [ps[3], ps[0]]])
     const threat = await revealed
-    assert.ok(THREATS.some(t => t.text === threat?.text))
-    assert.ok(Array.isArray(threat.helps) && threat.helps.length > 0)
+    const full = THREATS.find(t => t.text === threat?.text)
+    assert.ok(full)
+    assert.equal(threat.helps, undefined, 'що допоможе — гравці не бачать')
 
     const alive = ps.slice(0, 3)
     const final = once(ps[0], 'ROUND_RESULT')
@@ -81,7 +82,7 @@ test('Загроза таємна до середини гри, потім ві�
     assert.equal(r.gameOver, true)
     assert.equal(r.threat, threat.text)
     assert.ok(['high', 'medium', 'low'].includes(r.threatVerdict.chance))
-    for (const m of r.threatVerdict.matches) assert.ok(threat.helps.includes(m.what))
+    for (const m of r.threatVerdict.matches) assert.ok(full.helps.includes(m.what))
 })
 
 test('Id гравця не розкриває акаунт і не змінюється для тієї ж вкладки', async () => {

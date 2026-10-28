@@ -14,7 +14,7 @@ type Props = {
     isReady: boolean
     justRevealedCategory: CardCategory | null
     onSelect: () => void
-    // Додаткові елементи під іменем (нотатки, реакції)
+    // Додаткові елементи під іменем (мої позначки)
     extra?: ReactNode
 }
 

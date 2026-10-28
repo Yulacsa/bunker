@@ -217,49 +217,147 @@ body {
 
 /* ===== LOBBY ===== */
 
-.lobby-header {
+.lobby-screen { justify-content: flex-start; }
+.lobby-wrap {
   width: 100%;
-  max-width: 900px;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.lobby-top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: var(--gap-lg);
-  padding-bottom: var(--gap-md);
-  border-bottom: 1px solid var(--border);
-  gap: var(--gap-md);
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
+.lobby-logo {
+  font-family: var(--font-title);
+  font-size: 32px;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+.lobby-top-actions { display: flex; gap: 8px; align-items: center; }
+
+.lobby-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 16px 18px;
+}
+.lobby-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.lobby-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text3);
+}
+.lobby-code-value {
+  font-family: var(--font-mono);
+  font-size: clamp(34px, 9vw, 48px);
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  padding-left: 0.3em; /* letter-spacing додає відступ справа — вирівнюємо по центру */
+  color: var(--accent);
+  line-height: 1.1;
+}
+.lobby-hint {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text3);
+  line-height: 1.5;
+}
+.lobby-badge {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text3);
+  border: 1px solid var(--border2);
+  border-radius: 999px;
+  padding: 3px 12px;
+}
+.lobby-badge.vip { color: var(--accent); border-color: var(--accent); }
+
+.lobby-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+.lobby-count { font-family: var(--font-mono); font-size: 13px; color: var(--text2); }
+
+.lobby-settings { display: flex; flex-direction: column; gap: 6px; }
+
+.lobby-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding-bottom: 8px;
+}
+.btn.lobby-start-btn {
+  width: 100%;
+  max-width: 360px;
+  font-size: 18px;
+  padding: 14px 24px;
+  background: var(--accent);
+  color: #000;
+}
+.btn.lobby-start-btn:hover { filter: brightness(1.1); background: var(--accent); color: #000; }
+.btn.lobby-start-btn:disabled,
+.btn.lobby-start-btn:disabled:hover { background: var(--surface2); color: var(--text3); border-color: var(--border2); filter: none; }
 
 .players-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(clamp(110px, 18vw, 150px), 1fr));
   gap: var(--gap-sm);
   width: 100%;
-  max-width: 900px;
 }
+/* У лобі завжди рівні ряди: 4 в ряд (на телефоні — 2) */
+.lobby-wrap .players-grid { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 480px) { .lobby-wrap .players-grid { grid-template-columns: repeat(2, 1fr); } }
 
 .player-slot {
+  position: relative;
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: clamp(8px, 2vw, 14px);
+  border: 1px dashed var(--border2);
+  border-radius: 6px;
+  padding: 10px 8px;
   text-align: center;
   transition: border-color 0.3s;
 }
-.player-slot.filled { border-color: var(--accent); }
+.player-slot.filled { border: 1px solid var(--accent); }
+.player-slot.me { background: rgba(200, 168, 75, 0.08); }
 .slot-num {
-  font-family: var(--font-title);
-  font-size: clamp(22px, 5vw, 34px);
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   color: var(--text3);
 }
 .player-slot.filled .slot-num { color: var(--accent); }
 .slot-name {
   font-family: var(--font-mono);
-  font-size: clamp(10px, 2vw, 13px);
+  font-size: 14px;
   color: var(--text);
-  margin-top: 4px;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
+.slot-name.empty { color: var(--text3); font-size: 12px; }
 .slot-you { font-size: 12px; color: var(--accent); font-family: var(--font-mono); }
 
 /* ===== GAME ===== */
@@ -469,7 +567,6 @@ body {
   .elim-cards   { grid-template-columns: repeat(2, 1fr); }
   .players-grid { grid-template-columns: repeat(2, 1fr); }
   .bunker-info  { gap: 8px; }
-  .lobby-header { flex-direction: column; }
   .trait-cat  { min-width: 48px; font-size: 12px; }
   .trait-val  { font-size: 13px; }
   .pc-name    { font-size: 13px; }
@@ -624,23 +721,42 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
   * { transition: none !important; }
 }
 
-/* ===== РЕАКЦІЇ ===== */
-.reaction-bubble {
-  display: inline-flex;
-  align-items: center;
+/* ===== НІЧИЯ: ВИБІР ВАРІАНТУ ===== */
+.tie-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
+  text-align: left;
+  padding: 10px 12px;
   background: var(--surface2);
   border: 1px solid var(--border2);
-  border-radius: 12px;
-  padding: 2px 8px;
-  font-size: 16px;
-  animation: reaction-pop 0.3s ease-out;
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
 }
-@keyframes reaction-pop {
-  from { transform: scale(0.4); opacity: 0; }
-  to   { transform: scale(1); opacity: 1; }
+.tie-option:hover:not(:disabled) { border-color: var(--accent); }
+.tie-option.mine { border-color: var(--accent); background: rgba(200, 168, 75, 0.14); }
+.tie-option:disabled { opacity: 0.5; cursor: default; }
+.tie-option-title {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  font-weight: bold;
+  font-size: 15px;
 }
-@media (prefers-reduced-motion: reduce) { .reaction-bubble { animation: none; } }
+.tie-option.mine .tie-option-title { color: var(--accent); }
+.tie-option-count {
+  font-family: var(--font-mono);
+  color: var(--text2);
+  background: var(--surface3);
+  border-radius: 999px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.tie-option-hint { font-family: var(--font-mono); font-size: 12px; color: var(--text3); line-height: 1.4; }
 
 /* ===== НИЖНЯ ПАНЕЛЬ НА ТЕЛЕФОНІ ===== */
 
