@@ -1,0 +1,116 @@
+// Контент і роздача: назви в загрозах існують, дублів немає, роздача чесна (тисячі прогонів)
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { DECKS, ADULT_DECKS, HINTS, KIND_CARDS, DISASTER_KINDS, BUNKER_TRAITS, OUTSIDE_HELPS, OUTSIDE_SCENARIOS } = require('../cards')
+const { THREATS, DISASTER_DESCRIPTIONS } = require('../content')
+const { DECK_CATEGORIES, TAG_OF, cardTag, dealHands, handIsFair, pickThreat, threatVerdict, setupOutside, outsideVerdict } = require('../deal')
+
+const ROOMS = ['Медпункт', 'Майстерня з інструментами', 'Теплиця', 'Радіорубка', 'Збройова кімната', 'Бібліотека', 'Хімічна лабораторія',
+    'Спортзал', 'Генераторна', 'Система фільтрації води', 'Кухня з запасом спецій', 'Дитяча кімната', 'Тир', 'Склад одягу', 'Кінозал']
+const known = new Set([...TAG_OF.keys(), ...ROOMS, ...BUNKER_TRAITS])
+
+// Детермінований генератор — тест не «моргає»
+function seeded(seed) {
+    return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
+}
+
+test('кожна картка — лише в одній колоді й з одним тегом', () => {
+    const seen = new Map()
+    for (const decks of [DECKS, ADULT_DECKS]) {
+        for (const [cat, byTag] of Object.entries(decks)) {
+            for (const cards of Object.values(byTag)) {
+                for (const c of cards) {
+                    assert.ok(!seen.has(c), `дубль: «${c}» у ${seen.get(c)} і ${cat}`)
+                    seen.set(c, cat)
+                }
+            }
+        }
+    }
+    for (const cat of DECK_CATEGORIES) assert.ok(DECKS[cat], `є колода ${cat}`)
+})
+
+test('назви в загрозах, звʼязку з зовнішнім світом, підказках і катастрофах існують', () => {
+    for (const t of THREATS) {
+        for (const h of [...t.helps, ...(t.hurts || [])]) assert.ok(known.has(h), `загроза «${t.text}»: невідома картка «${h}»`)
+    }
+    for (const h of OUTSIDE_HELPS) assert.ok(known.has(h), `зовнішній світ: невідома картка «${h}»`)
+    for (const s of OUTSIDE_SCENARIOS) for (const h of s.extraHelps) assert.ok(known.has(h), `сценарій ${s.id}: «${h}»`)
+    for (const k of Object.keys(HINTS)) assert.ok(known.has(k), `підказка до невідомої картки «${k}»`)
+    for (const list of Object.values(KIND_CARDS)) for (const c of list) assert.ok(known.has(c), `KIND_CARDS: «${c}»`)
+    for (const list of Object.values(DISASTER_KINDS)) {
+        for (const d of list) assert.ok(DISASTER_DESCRIPTIONS[d], `DISASTER_KINDS: невідома катастрофа «${d}»`)
+    }
+})
+
+test('роздача: у кожного плюс, 1–3 мінуси, не більше одного тяжкого; без повторів у грі', () => {
+    const random = seeded(42)
+    let hands = 0, fair = 0, factPlus = 0
+    for (let game = 0; game < 300; game++) {
+        const ids = Array.from({ length: 4 + (game % 27) }, (_, i) => `p${i}`)
+        const { hands: dealt } = dealHands(ids, { random, disaster: 'Чума' })
+        for (const cat of DECK_CATEGORIES) {
+            const values = Object.values(dealt).map(h => h[cat].split(' · ')[0])
+            assert.equal(new Set(values).size, values.length, `повтор у ${cat}`)
+        }
+        for (const h of Object.values(dealt)) {
+            hands++
+            if (handIsFair(h)) fair++
+            if (cardTag(h['Факт']) === '+') factPlus++
+            assert.equal(Object.keys(h).length, 7, 'сім карток')
+        }
+    }
+    assert.ok(fair / hands > 0.99, `чесних рук ${(100 * fair / hands).toFixed(1)}%`)
+    // Раніше гарантія робила Факт плюсом у ~93% роздач — мінусові факти майже не випадали
+    assert.ok(factPlus / hands < 0.5, `Факт-плюс у ${(100 * factPlus / hands).toFixed(1)}% рук`)
+})
+
+test('роздача: без 18+ дорослих карток немає; стаж не більший за вік', () => {
+    const adult = new Set(Object.values(ADULT_DECKS).flatMap(byTag => Object.values(byTag).flat()))
+    const random = seeded(7)
+    for (let game = 0; game < 200; game++) {
+        const { hands } = dealHands(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], { random })
+        for (const h of Object.values(hands)) {
+            for (const cat of DECK_CATEGORIES) assert.ok(!adult.has(h[cat]), `18+ без режиму: ${h[cat]}`)
+            const age = parseInt(h['Вік'], 10)
+            if (h['Професія'].includes('стаж 30 років')) assert.ok(age >= 48)
+            if (h['Професія'].includes('на пенсії')) assert.ok(age >= 60)
+        }
+    }
+})
+
+test('картки з попередніх партій кімнати не повторюються, поки є нові', () => {
+    const random = seeded(3)
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f']
+    const first = dealHands(ids, { random })
+    const second = dealHands(ids, { random, seen: first.dealt })
+    for (const cat of DECK_CATEGORIES) {
+        for (const c of second.dealt[cat]) assert.ok(!first.dealt[cat].includes(c), `повтор ${cat}: ${c}`)
+    }
+})
+
+test('загроза під склад; вирок рахує і допомогу, і те, що заважає', () => {
+    const random = seeded(11)
+    const { hands } = dealHands(['a', 'b', 'c', 'd', 'e', 'f'], { random })
+    assert.ok(THREATS.includes(pickThreat(hands, random)))
+
+    const threat = THREATS.find(t => t.text.startsWith('Пожежа на складі'))
+    const survivors = [
+        { name: 'Оля', cards: { 'Професія': 'Пожежник · стаж 5 років', 'Фобія': 'Пірофобія — страх вогню' } },
+        { name: 'Ігор', cards: { 'Багаж': 'Костюм пожежника' } },
+    ]
+    const v = threatVerdict(threat, survivors, { rooms: ['Система фільтрації води'], trait: '' })
+    assert.equal(v.matches.length, 3, 'стаж не заважає впізнати професію')
+    assert.equal(v.troubles.length, 1)
+    assert.equal(v.chance, 'medium')
+})
+
+test('зовнішній світ: дві звістки; у вироку — правда і хто допоміг шукати', () => {
+    const o = setupOutside(seeded(5))
+    assert.equal(o.news.length, 2)
+    const v = outsideVerdict({ scenarioId: 'friends', news: [] }, [{ name: 'Оля', cards: { 'Професія': 'Радист', 'Багаж': 'Рація' } }], { rooms: [] })
+    assert.equal(v.peopleExist, true)
+    assert.equal(v.helpers.length, 2)
+    assert.match(v.ending, /знайшли/)
+    const none = outsideVerdict({ scenarioId: null, news: [] }, [], { rooms: [] })
+    assert.equal(none.peopleExist, false)
+})

@@ -721,6 +721,24 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
   * { transition: none !important; }
 }
 
+/* ===== КАРТКИ: ІКОНКИ, ЗАКРИТІ, ПОЯСНЕННЯ ===== */
+.trait-closed { color: var(--text3); font-family: var(--font-mono); font-size: 12px; margin-top: 2px; }
+.card-hint-btn {
+  background: none; border: none; color: var(--text3); cursor: pointer;
+  font-size: 13px; padding: 0 4px; margin-left: 2px; line-height: 1; vertical-align: baseline;
+}
+.card-hint-btn:hover, .card-hint-btn[aria-expanded="true"] { color: var(--accent); }
+.card-hint {
+  display: block; font-family: var(--font-mono); font-size: 12px; color: var(--text2);
+  font-style: normal; line-height: 1.4; margin-top: 2px;
+}
+.mci-hint { margin-top: 4px; font-family: var(--font-mono); font-size: 12px; color: var(--text3); line-height: 1.35; font-weight: normal; }
+/* На телефоні категорія — лише іконкою, щоб значенню лишалось місце */
+@media (max-width: 480px) {
+  .trait-cat-label { display: none; }
+  .trait-cat { min-width: 24px !important; }
+}
+
 /* ===== НІЧИЯ: ВИБІР ВАРІАНТУ ===== */
 .tie-option {
   display: flex;

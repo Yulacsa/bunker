@@ -29,11 +29,13 @@ export type Bunker = {
     stay: string
     supplies: string
     rooms: string[]
+    // Особливість бункера (у старих збережених іграх її немає)
+    trait?: string
 }
 
 export type GamePhase = 'lobby' | 'game' | 'vote' | 'ended'
 
-export type CardCategory = 'Вік' | 'Професія' | 'Здоровя' | 'Хобі' | 'Багаж' | 'Факт'
+export type CardCategory = 'Вік' | 'Професія' | 'Здоровя' | 'Хобі' | 'Багаж' | 'Факт' | 'Фобія'
 
 export type PlayerCards = Record<CardCategory, string>
 

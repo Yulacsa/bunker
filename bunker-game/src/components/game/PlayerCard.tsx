@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { Player, CardCategory } from '../../types'
-import { CATEGORIES, CAT_LABEL } from '../../game/data'
+import { CATEGORIES, CAT_ICON, CAT_LABEL } from '../../game/data'
+import CardHint from './CardHint'
 import type { CardValues } from '../../game/data'
 
 type Props = {
@@ -21,6 +22,8 @@ type Props = {
 // Картка гравця за столом: відкриті картки, стан (готовий / офлайн / мій вибір)
 export default function PlayerCard({ player, isMe, revealed, voteMode, choice, isReady, justRevealedCategory, onSelect, extra }: Props) {
     const clickable = voteMode === 'target'
+    const closedCats = CATEGORIES.filter(cat => !revealed[cat])
+    const closedCount = closedCats.length
     const className = [
         'player-card',
         !player.alive ? 'eliminated' : '',
@@ -68,19 +71,29 @@ export default function PlayerCard({ player, isMe, revealed, voteMode, choice, i
 
             {extra}
 
+            {/* Лише відкриті картки — закриті згортаємо в один рядок, щоб 7 категорій влізли на телефон */}
             <div className="trait-list">
-                {CATEGORIES.map(cat => {
+                {CATEGORIES.filter(cat => revealed[cat]).map(cat => {
                     const value = revealed[cat]
                     const fresh = justRevealedCategory === cat
                     return (
                         <div key={cat} className={`trait${fresh ? ' just-revealed' : ''}`}>
-                            <span className="trait-cat">{CAT_LABEL[cat]}</span>
-                            <span className={`trait-val ${value ? 'revealed' : ''}`}>
-                                {value ?? '???'}
+                            <span className="trait-cat" title={CAT_LABEL[cat]}>
+                                <span aria-hidden="true">{CAT_ICON[cat]}</span>
+                                <span className="trait-cat-label"> {CAT_LABEL[cat]}</span>
+                            </span>
+                            <span className="trait-val revealed">
+                                {value}
+                                <CardHint value={value} />
                             </span>
                         </div>
                     )
                 })}
+                {closedCount > 0 && (
+                    <div className="trait trait-closed" title={closedCats.map(c => CAT_LABEL[c]).join(', ')}>
+                        🔒 ще {closedCount} {closedCount === 1 ? 'закрита' : closedCount <= 4 ? 'закриті' : 'закритих'}
+                    </div>
+                )}
             </div>
         </div>
     )

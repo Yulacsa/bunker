@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { CardCategory } from '../../types'
-import { CATEGORIES, CAT_LABEL } from '../../game/data'
+import { CATEGORIES, CAT_ICON, CAT_LABEL, useCardHint } from '../../game/data'
 import type { CardValues } from '../../game/data'
 
 type Props = {
@@ -11,6 +11,12 @@ type Props = {
     revealsThisRound: number
     maxRevealsThisRound: number
     onReveal: (category: CardCategory) => void
+}
+
+// Пояснення до своєї картки — одразу текстом (кнопка всередині кнопки-картки неможлива)
+function MyHint({ value }: { value: string | undefined }) {
+    const hint = useCardHint(value)
+    return hint ? <div className="mci-hint">ⓘ {hint}</div> : null
 }
 
 // «Мої картки»: обрати закриту картку → підтвердити → вона відкривається всім
@@ -39,11 +45,12 @@ export default function MyCardsPanel({ myCards, myRevealed, canRevealMore, isBlo
                 <div>
                     <div style={{ background: 'var(--surface2)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '16px', maxWidth: '280px', marginBottom: '16px' }}>
                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', textTransform: 'uppercase', marginBottom: '4px' }}>
-                            {CAT_LABEL[selected]}
+                            {CAT_ICON[selected]} {CAT_LABEL[selected]}
                         </div>
                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '16px', color: 'var(--accent)' }}>
                             {myCards[selected]}
                         </div>
+                        <MyHint value={myCards[selected]} />
                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginTop: '8px' }}>
                             Показати всім гравцям?
                         </div>
@@ -71,8 +78,9 @@ export default function MyCardsPanel({ myCards, myRevealed, canRevealMore, isBlo
                                 aria-label={`${CAT_LABEL[cat]}: ${myCards[cat] ?? '?'}${isOpen ? ' (відкрита)' : ''}`}
                                 style={{ cursor: canClick ? 'pointer' : 'default', opacity: !canRevealMore && !isOpen ? 0.6 : 1 }}
                             >
-                                <div className="mci-cat">{CAT_LABEL[cat]}</div>
+                                <div className="mci-cat">{CAT_ICON[cat]} {CAT_LABEL[cat]}</div>
                                 <div className="mci-val">{myCards[cat] ?? '?'}</div>
+                                <MyHint value={myCards[cat]} />
                                 <div className={`mci-status ${isOpen ? 'open' : ''}`}>
                                     {isOpen ? '✓ відкрита' : isBlockedReveal ? 'відкриття заблоковано' : !canRevealMore ? 'ліміт цього раунду' : 'натисни, щоб розкрити'}
                                 </div>

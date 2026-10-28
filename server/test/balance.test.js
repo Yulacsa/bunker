@@ -82,7 +82,7 @@ test('Загроза таємна до середини гри, потім ві�
     assert.equal(r.gameOver, true)
     assert.equal(r.threat, threat.text)
     assert.ok(['high', 'medium', 'low'].includes(r.threatVerdict.chance))
-    for (const m of r.threatVerdict.matches) assert.ok(full.helps.includes(m.what))
+    for (const m of r.threatVerdict.matches) assert.ok(full.helps.includes(m.what.split(' · ')[0]), m.what)
 })
 
 test('Id гравця не розкриває акаунт і не змінюється для тієї ж вкладки', async () => {

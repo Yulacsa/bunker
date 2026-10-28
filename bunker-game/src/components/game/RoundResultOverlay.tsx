@@ -92,11 +92,43 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, sh
                                         ) : (
                                             <div style={{ ...line, marginBottom: '6px' }}>Ні в кого з тих, хто вижив, немає того, що допомогло б</div>
                                         )}
+                                        {result.threatVerdict.troubles && result.threatVerdict.troubles.length > 0 && (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '6px' }}>
+                                                {result.threatVerdict.troubles.map((m, i) => (
+                                                    <div key={i} style={line}>
+                                                        <span style={{ color: 'var(--red2)' }}>✗ {m.who}</span>
+                                                        <span style={{ color: 'var(--text3)' }}> заважатиме: </span>{m.what}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
                                         <div style={{ ...line, color: 'var(--text3)', lineHeight: 1.5 }}>Не згодні з вироком? Доведіть одне одному, хто б іще впорався!</div>
                                     </>
                                 ) : (
                                     <div style={{ ...line, color: 'var(--text3)', lineHeight: 1.5 }}>
                                         Подивіться на карти тих, хто вижив, і на бункер. Чи впорається така команда? Обговоріть разом!
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                        {result.outside && (
+                            <div style={{ width: '100%', border: '1px solid var(--border2)', borderRadius: '4px', padding: '12px 14px', marginBottom: '16px', background: 'rgba(0,0,0,0.25)' }}>
+                                <div style={{ ...sectionTitle, color: 'var(--accent)' }}>📻 Зовнішній світ</div>
+                                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--text)', marginBottom: '6px' }}>{result.outside.truth}</div>
+                                <div style={{ ...line, color: result.outside.peopleExist ? 'var(--accent)' : 'var(--text2)', marginBottom: '6px' }}>{result.outside.ending}</div>
+                                {result.outside.news.length > 0 && (
+                                    <div style={{ ...line, color: 'var(--text3)', marginBottom: '6px', lineHeight: 1.5 }}>
+                                        Звістки {result.outside.peopleExist ? 'були правдою' : 'були луною й пастками'}: {result.outside.news.join(' · ')}
+                                    </div>
+                                )}
+                                {result.outside.helpers.length > 0 && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                        {result.outside.helpers.map((m, i) => (
+                                            <div key={i} style={line}>
+                                                <span style={{ color: 'var(--accent)' }}>{m.who}</span>
+                                                <span style={{ color: 'var(--text3)' }}>: </span>{m.what}
+                                            </div>
+                                        ))}
                                     </div>
                                 )}
                             </div>

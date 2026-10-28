@@ -7,7 +7,8 @@ let url, ioServer
 before(async () => { ({ url, io: ioServer } = await startServer()) })
 after(() => stopServer(ioServer))
 
-const ADULT = ['Стриптизер', 'Проститутка', 'Інвентар для сексу', 'Колекціонування пікантних фото', 'Написання еротичних оповідань', 'Відкриті стосунки як філософія']
+const { ADULT_DECKS } = require('../cards')
+const ADULT = Object.values(ADULT_DECKS).flatMap(byTag => Object.values(byTag).flat())
 
 test('код кімнати — 5 символів, дубль імені відхиляється, безкоштовно до 8 гравців', async () => {
     const host = await connect(url, 't1')
@@ -69,7 +70,9 @@ test('старт: картка бункера, без здібностей у б
     }
     assert.equal(states[0].abilitiesEnabled, false, 'безкоштовна кімната — без здібностей')
     const cards = states.flatMap(st => Object.values(st.myCards))
-    assert.equal(cards.length, 24)
+    assert.equal(cards.length, 28, 'по 7 карток (з Фобією)')
+    assert.ok(payload.bunker.trait, 'в бункера є особливість')
+    assert.ok(states[0].hints && Object.keys(states[0].hints).length > 20, 'пояснення карток приходять')
     assert.ok(!cards.some(c => ADULT.includes(c)), 'режим 18+ вимкнено')
     assert.ok(states.every(st => /^\d+ (рік|роки|років)$/.test(st.myCards['Вік']) && parseInt(st.myCards['Вік']) >= 18))
 

@@ -4,10 +4,11 @@ import { useGameStore } from '../store/gameStore'
 import socket from '../lib/socket'
 import { shareOrCopy } from '../lib/share'
 import type { Player, CardCategory, AbilityCard } from '../types'
-import { CATEGORIES } from '../game/data'
+import { CATEGORIES, HintsContext } from '../game/data'
 import type { AbilityStats, CardValues, GamePhase, JustRevealed, ReadyStatus, RevealedCards, RoundResult, Threat, TieChoice, TieDecision } from '../game/data'
 import BunkerInfo from '../components/game/BunkerInfo'
 import ThreatBanner from '../components/game/ThreatBanner'
+import OutsideNewsBanner from '../components/game/OutsideNewsBanner'
 import ConfirmDialog from '../components/game/ConfirmDialog'
 import GameHeader from '../components/game/GameHeader'
 import Notifications from '../components/game/Notifications'
@@ -64,6 +65,9 @@ export default function GamePage() {
     // Опис катастрофи і загроза (зʼявляється на середині гри)
     const [disasterDesc, setDisasterDesc] = useState('')
     const [threat, setThreat] = useState<Threat | null>(null)
+    // Звістки ззовні (правда чи ні — дізнаються в кінці) і пояснення незрозумілих карток
+    const [outsideNews, setOutsideNews] = useState<string[]>([])
+    const [hints, setHints] = useState<Record<string, string>>({})
     const [peekResult, setPeekResult] = useState<{ targetName: string; values: Record<string, string> } | null>(null)
     const [redirectChoices, setRedirectChoices] = useState<{ id: string; name: string }[]>([])
     const [revoteAvailable, setRevoteAvailable] = useState(false)
@@ -113,6 +117,8 @@ export default function GamePage() {
             setAbilityStats(s.abilityStats ?? null)
             setDisasterDesc(s.disasterDesc ?? '')
             setThreat(s.threat ?? null)
+            setOutsideNews(s.outsideNews ?? [])
+            if (s.hints) setHints(s.hints)
             setIsBlockedReveal(!!s.blockedReveal)
             setPhase(s.phase === 'vote' ? 'vote' : 'game')
             setTiedCandidates(s.tiedCandidates ?? [])
@@ -134,6 +140,7 @@ export default function GamePage() {
                     roundLog: s.finalResult.roundLog,
                     threat: s.finalResult.threat,
                     threatVerdict: s.finalResult.threatVerdict,
+                    outside: s.finalResult.outside,
                     allRevealedCards: s.revealedCards,
                     allPlayers: s.players,
                 })
@@ -208,7 +215,7 @@ export default function GamePage() {
                 gameOver: r.gameOver, survivors: r.survivors,
                 allRevealedCards: r.revealedCards, allPlayers: r.players,
                 voteBreakdown: r.voteBreakdown, abilityEvents: r.abilityEvents,
-                roundLog: r.roundLog, threat: r.threat, threatVerdict: r.threatVerdict,
+                roundLog: r.roundLog, threat: r.threat, threatVerdict: r.threatVerdict, outside: r.outside,
                 eliminatedAbility: r.eliminatedAbility,
             })
         })
@@ -235,6 +242,10 @@ export default function GamePage() {
         })
 
         socket.on('ABILITY_STATS', (st: AbilityStats) => setAbilityStats(st))
+        socket.on('OUTSIDE_NEWS', ({ text }: { text: string }) => {
+            setOutsideNews(prev => [...prev, text])
+            pushNotif(`📻 Звістка ззовні: ${text}`)
+        })
         socket.on('THREAT_REVEALED', (t: Threat) => {
             setThreat(t)
             pushNotif(`⚠ Загроза в бункері: ${t.text}`)
@@ -272,7 +283,7 @@ export default function GamePage() {
             for (const ev of ['disconnect', 'ACTION_ERROR', 'MY_ABILITY_UPDATE', 'GAME_STARTED', 'CARD_REVEALED', 'VOTE_STARTED',
                 'READY_UPDATE', 'ROUND_RESULT', 'VOTE_COUNT', 'MY_CARDS_UPDATE', 'REVEALED_CARDS_UPDATE', 'ABILITY_USED',
                 'PEEK_RESULT', 'REDIRECT_CHOICE', 'REVOTE_AVAILABLE', 'REVEAL_BLOCKED', 'VOTE_BLOCKED', 'PLAYERS_UPDATE',
-                'ROOM_CLOSED', 'GAME_RESTARTED', 'TIE_DECISION', 'MY_TIE_CHOICE', 'TIE_DECIDED', 'ABILITY_STATS', 'THREAT_REVEALED']) {
+                'ROOM_CLOSED', 'GAME_RESTARTED', 'TIE_DECISION', 'MY_TIE_CHOICE', 'TIE_DECIDED', 'ABILITY_STATS', 'THREAT_REVEALED', 'OUTSIDE_NEWS']) {
                 socket.off(ev)
             }
         }
@@ -383,6 +394,7 @@ export default function GamePage() {
     )
 
     return (
+        <HintsContext.Provider value={hints}>
         <div style={{ minHeight: '100dvh', background: 'var(--bg)', display: 'flex', flexDirection: 'column' }}>
 
             {confirm === 'surrender' && (
@@ -423,6 +435,7 @@ export default function GamePage() {
                 </div>
             )}
             {threat && !roundResult?.gameOver && <ThreatBanner threat={threat} />}
+            {outsideNews.length > 0 && !roundResult?.gameOver && <OutsideNewsBanner news={outsideNews} />}
             {bunker && <BunkerInfo bunker={bunker} />}
             {disconnected && (
                 <div role="alert" style={{ background: 'var(--surface2)', color: 'var(--text2)', fontFamily: 'var(--font-mono)', fontSize: '12px', textAlign: 'center', padding: '6px' }}>
@@ -572,5 +585,6 @@ export default function GamePage() {
                 />
             )}
         </div>
+        </HintsContext.Provider>
     )
 }

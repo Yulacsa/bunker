@@ -1,16 +1,38 @@
 // Спільні дані й типи екрана гри
 import type { CardCategory, Player } from '../types'
 
-export const CATEGORIES: CardCategory[] = ['Вік', 'Професія', 'Здоровя', 'Хобі', 'Багаж', 'Факт']
+import { createContext, useContext } from 'react'
 
-// Як показувати назву категорії (ключ на сервері — без апострофа)
+export const CATEGORIES: CardCategory[] = ['Вік', 'Професія', 'Здоровя', 'Хобі', 'Багаж', 'Факт', 'Фобія']
+
+// Як показувати назву категорії (ключ на сервері — без апострофа; «Факт» тепер про характер і минуле)
 export const CAT_LABEL: Record<string, string> = {
     'Вік': 'Вік',
     'Професія': 'Професія',
     'Здоровя': 'Здоровʼя',
     'Хобі': 'Хобі',
     'Багаж': 'Багаж',
-    'Факт': 'Факт',
+    'Факт': 'Характер',
+    'Фобія': 'Фобія',
+}
+
+// Іконки категорій — на телефоні замість підписів
+export const CAT_ICON: Record<string, string> = {
+    'Вік': '🎂',
+    'Професія': '💼',
+    'Здоровя': '❤️',
+    'Хобі': '🎯',
+    'Багаж': '🎒',
+    'Факт': '🧠',
+    'Фобія': '😱',
+}
+
+// Пояснення незрозумілих карток (приходять із сервера разом зі станом гри)
+export const HintsContext = createContext<Record<string, string>>({})
+export function useCardHint(value: string | undefined): string | undefined {
+    const hints = useContext(HintsContext)
+    if (!value) return undefined
+    return hints[value] ?? hints[value.split(' · ')[0]]
 }
 
 export type CardValues = Partial<Record<CardCategory, string>>
@@ -40,14 +62,18 @@ export type RoundResult = {
     roundLog?: RoundLogEntry[]
     threat?: string
     threatVerdict?: ThreatVerdict
+    outside?: OutsideVerdict | null
     // Здібність вибулого — відкривається разом із його картами
     eliminatedAbility?: { name: string; used: boolean } | null
 }
 
 // Загроза в бункері: відкривається на середині гри
 export type Threat = { text: string }
-// Хто з тих, хто вижив (або що в бункері), допоможе з загрозою
-export type ThreatVerdict = { matches: { who: string; what: string }[]; chance: 'high' | 'medium' | 'low' }
+// Хто з тих, хто вижив (або що в бункері), допоможе з загрозою — а хто завадить
+export type VerdictLine = { who: string; what: string }
+export type ThreatVerdict = { matches: VerdictLine[]; troubles?: VerdictLine[]; chance: 'high' | 'medium' | 'low' }
+// Зовнішній світ: правда відкривається лише в кінці гри
+export type OutsideVerdict = { peopleExist: boolean; truth: string; ending: string; helpers: VerdictLine[]; news: string[] }
 
 // Скільки здібностей у грі і скільки вже використано
 export type AbilityStats = { total: number; used: number }
