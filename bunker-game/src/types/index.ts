@@ -35,7 +35,7 @@ export type Bunker = {
 
 export type GamePhase = 'lobby' | 'game' | 'vote' | 'ended'
 
-export type CardCategory = 'Вік' | 'Професія' | 'Здоровя' | 'Хобі' | 'Багаж' | 'Факт' | 'Фобія'
+export type CardCategory = 'Вік' | 'Професія' | 'Здоровя' | 'Хобі' | 'Багаж' | 'Знання' | 'Факт' | 'Фобія'
 
 export type PlayerCards = Record<CardCategory, string>
 

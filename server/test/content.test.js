@@ -56,7 +56,7 @@ test('роздача: у кожного плюс, 1–3 мінуси, не бі�
             hands++
             if (handIsFair(h)) fair++
             if (cardTag(h['Факт']) === '+') factPlus++
-            assert.equal(Object.keys(h).length, 7, 'сім карток')
+            assert.equal(Object.keys(h).length, 8, 'вісім карток')
         }
     }
     assert.ok(fair / hands > 0.99, `чесних рук ${(100 * fair / hands).toFixed(1)}%`)

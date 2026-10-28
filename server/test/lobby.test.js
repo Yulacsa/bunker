@@ -70,7 +70,7 @@ test('старт: картка бункера, без здібностей у б
     }
     assert.equal(states[0].abilitiesEnabled, false, 'безкоштовна кімната — без здібностей')
     const cards = states.flatMap(st => Object.values(st.myCards))
-    assert.equal(cards.length, 28, 'по 7 карток (з Фобією)')
+    assert.equal(cards.length, 32, 'по 8 карток (зі Знаннями й Фобією)')
     assert.ok(payload.bunker.trait, 'в бункера є особливість')
     assert.ok(states[0].hints && Object.keys(states[0].hints).length > 20, 'пояснення карток приходять')
     assert.ok(!cards.some(c => ADULT.includes(c)), 'режим 18+ вимкнено')
