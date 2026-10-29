@@ -2,11 +2,12 @@
 const {
     DECKS, ADULT_DECKS, PROFESSION_LEVELS, LEVEL_CHANCE, NO_LEVEL, DISASTER_KINDS, KIND_CARDS,
     OUTSIDE_NOBODY_CHANCE, OUTSIDE_SCENARIOS, OUTSIDE_HELPS, OUTSIDE_NEWS,
+    AGE_BANDS, AGE_MINUS_FROM, CARD_AGE, LEGENDARY, LEGENDARY_CHANCE, LEGENDARY_MAX,
+    COMPENSATES, CONFLICTS, PAIRS, KIND_FLIP, EPILOGUE,
 } = require('./cards')
 const { THREATS } = require('./content')
 
-const AGES = [18, 19, 20, 21, 22, 23, 24, 25, 27, 29, 30, 32, 34, 35, 37, 39, 40, 42, 44, 45, 47, 49,
-    50, 52, 55, 57, 60, 63, 65, 68, 70, 73, 75, 78, 80, 83, 85, 88, 90, 93, 95, 98, 100]
+const AGES = AGE_BANDS.flatMap(b => b.ages)
 
 // 21 рік, 22 роки, 25 років
 function formatAge(n) {
@@ -20,15 +21,34 @@ function formatAge(n) {
 const DECK_CATEGORIES = ['Професія', 'Здоровя', 'Хобі', 'Багаж', 'Знання', 'Факт', 'Фобія']
 const CATEGORIES = ['Вік', ...DECK_CATEGORIES]
 
-// Тег кожної картки (і з 18+). Професія зі стажем («Хірург · стаж 5 років») — тег базової назви
+// Тег кожної картки (і з 18+). Легендарні — двосічні, тож у чесній роздачі нейтральні
 const TAG_OF = new Map()
 for (const decks of [DECKS, ADULT_DECKS]) {
     for (const byTag of Object.values(decks)) {
         for (const [tag, cards] of Object.entries(byTag)) for (const c of cards) TAG_OF.set(c, tag)
     }
 }
+for (const list of Object.values(LEGENDARY)) for (const c of list) TAG_OF.set(c, '0')
+const LEVEL_TAG = new Map(PROFESSION_LEVELS.map(l => [l.text, l.tag || '0']))
+
 const baseCard = (text) => String(text).split(' · ')[0]
 const cardTag = (text) => TAG_OF.get(baseCard(text)) ?? '0'
+
+// Сила професії зі стажем: «Хірург · диплом купив(-ла)» слабша за просто «Хірург»
+const STEP = { '!': -2, '-': -1, '0': 0, '+': 1 }
+function professionTag(text) {
+    const base = STEP[cardTag(text)]
+    const level = STEP[LEVEL_TAG.get(String(text).split(' · ')[1]) || '0']
+    const sum = Math.max(-1, Math.min(1, base + level))
+    return sum > 0 ? '+' : sum < 0 ? (base === -2 ? '!' : '-') : '0'
+}
+const ageTag = (age) => (age >= AGE_MINUS_FROM ? '-' : '0')
+
+// Картка пасує до віку (деменція — не в 20 років, вундеркінд — не в 70)
+const fitsAge = (card, age) => {
+    const range = CARD_AGE[card]
+    return !range || (age >= range[0] && age <= range[1])
+}
 
 function deckFor(cat, adult) {
     const out = []
@@ -38,14 +58,16 @@ function deckFor(cat, adult) {
     return out
 }
 
-// Рука чесна: хоч один плюс, від 1 до 3 мінусів, тяжкий мінус — не більше одного
-function handIsFair(hand) {
-    const tags = DECK_CATEGORIES.map(cat => cardTag(hand[cat]))
+// Наскільки рука нечесна: 0 — чесна (хоч один плюс, від 1 до 3 мінусів, тяжкий мінус не більше одного)
+function handProblems(hand, age) {
+    const tags = DECK_CATEGORIES.map(cat => (cat === 'Професія' ? professionTag(hand[cat]) : cardTag(hand[cat])))
+    if (age !== undefined) tags.push(ageTag(age))
     const plus = tags.filter(t => t === '+').length
     const minus = tags.filter(t => t === '-' || t === '!').length
     const heavy = tags.filter(t => t === '!').length
-    return plus >= 1 && minus >= 1 && minus <= 3 && heavy <= 1
+    return Math.max(0, 1 - plus) + Math.max(0, 1 - minus) + Math.max(0, minus - 3) + Math.max(0, heavy - 1)
 }
+const handIsFair = (hand) => handProblems(hand, parseInt(hand['Вік'], 10) || undefined) === 0
 
 function pickWeighted(items, weightOf, random) {
     let total = 0
@@ -54,14 +76,31 @@ function pickWeighted(items, weightOf, random) {
     for (const it of items) { r -= weightOf(it); if (r < 0) return it }
     return items[items.length - 1]
 }
+const pickOne = (list, random) => list[Math.floor(random() * list.length)]
 
 // Стаж дописуємо лише деяким професіям і лише такий, що пасує до віку
-function withLevel(profession, ageText, random) {
+function withLevel(profession, age, random) {
     if (NO_LEVEL.has(profession) || random() >= LEVEL_CHANCE) return profession
-    const age = parseInt(ageText, 10)
     const fits = PROFESSION_LEVELS.filter(l => age >= l.minAge && (!l.maxAge || age <= l.maxAge))
     if (fits.length === 0) return profession
-    return `${profession} · ${fits[Math.floor(random() * fits.length)].text}`
+    return `${profession} · ${pickOne(fits, random).text}`
+}
+
+// Вікові групи для кімнати: частіше молодий і середній вік, але різний —
+// не всі 18–40 і не всі 60+ (від 4 гравців — щонайменше 3 різні групи, жодна не більше половини)
+function pickAgeBands(n, random) {
+    let best = null
+    for (let attempt = 0; attempt < 80; attempt++) {
+        const bands = Array.from({ length: n }, () => pickWeighted(AGE_BANDS, b => b.weight, random))
+        const counts = {}
+        for (const b of bands) counts[b.id] = (counts[b.id] || 0) + 1
+        const distinct = Object.keys(counts).length
+        const most = Math.max(...Object.values(counts))
+        const ok = n < 3 || ((distinct >= Math.min(3, n - 1)) && most <= Math.ceil(n / 2))
+        best = bands
+        if (ok) break
+    }
+    return best
 }
 
 /**
@@ -78,28 +117,61 @@ function dealHands(playerIds, { adult = false, disaster = '', seen = {}, random 
     for (const cat of DECK_CATEGORIES) usedNow[cat] = new Set()
     const usedAges = new Set()
     const hands = {}
+    const ages = {}
+    let legendaryLeft = LEGENDARY_MAX
+    const bands = pickAgeBands(playerIds.length, random)
 
-    for (const pid of playerIds) {
-        let hand = null
-        for (let attempt = 0; attempt < 80; attempt++) {
+    playerIds.forEach((pid, idx) => {
+        const freeInBand = bands[idx].ages.filter(a => !usedAges.has(a))
+        const freeAny = AGES.filter(a => !usedAges.has(a))
+        const age = pickOne(freeInBand.length ? freeInBand : (freeAny.length ? freeAny : AGES), random)
+        usedAges.add(age)
+        ages[pid] = age
+
+        let best = null, bestProblems = Infinity
+        for (let attempt = 0; attempt < 300 && bestProblems > 0; attempt++) {
             const h = {}
             for (const cat of DECK_CATEGORIES) {
-                const free = deckFor(cat, adult).filter(c => !usedNow[cat].has(c))
+                const all = deckFor(cat, adult).filter(c => fitsAge(c, age))
+                const free = all.filter(c => !usedNow[cat].has(c))
                 const fresh = free.filter(c => !(seen[cat] || []).includes(c))
-                const pool = fresh.length > 0 ? fresh : (free.length > 0 ? free : deckFor(cat, adult))
+                const pool = fresh.length > 0 ? fresh : (free.length > 0 ? free : all)
                 h[cat] = pickWeighted(pool, weightOf, random)
             }
-            hand = h
-            if (handIsFair(h)) break
+            h['Професія'] = withLevel(h['Професія'], age, random)
+            // Рідкісна легендарна картка — замість звичайної в одній категорії
+            if (legendaryLeft > 0 && random() < LEGENDARY_CHANCE) {
+                const cat = pickOne(Object.keys(LEGENDARY), random)
+                const options = LEGENDARY[cat].filter(c => !usedNow[cat].has(c))
+                if (options.length) h[cat] = pickOne(options, random)
+            }
+            const problems = handProblems(h, age)
+            if (problems < bestProblems) { best = h; bestProblems = problems }
         }
-        for (const cat of DECK_CATEGORIES) usedNow[cat].add(hand[cat])
+        for (const cat of DECK_CATEGORIES) usedNow[cat].add(baseCard(best[cat]))
+        if (DECK_CATEGORIES.some(cat => String(best[cat]).startsWith('★'))) legendaryLeft--
+        hands[pid] = { 'Вік': formatAge(age), ...best }
+    })
 
-        const freeAges = AGES.filter(a => !usedAges.has(a))
-        const age = (freeAges.length > 0 ? freeAges : AGES)[Math.floor(random() * (freeAges.length || AGES.length))]
-        usedAges.add(age)
-        const ageText = formatAge(age)
-        hands[pid] = { 'Вік': ageText, ...hand, 'Професія': withLevel(hand['Професія'], ageText, random) }
+    // Пари предметів: якщо в когось половинка — пробуємо віддати другу половину іншому гравцеві
+    for (const [a, b] of PAIRS) {
+        const holderOf = (card) => playerIds.find(pid => hands[pid]['Багаж'] === card)
+        for (const [have, want] of [[a, b], [b, a]]) {
+            const holder = holderOf(have)
+            if (!holder || holderOf(want) || usedNow['Багаж'].has(want) || random() >= 0.6) continue
+            const others = playerIds.filter(pid => pid !== holder && !String(hands[pid]['Багаж']).startsWith('★'))
+            for (const pid of others.sort(() => random() - 0.5)) {
+                const trial = { ...hands[pid], 'Багаж': want }
+                if (handProblems(trial, ages[pid]) === 0) {
+                    usedNow['Багаж'].delete(hands[pid]['Багаж'])
+                    usedNow['Багаж'].add(want)
+                    hands[pid] = trial
+                    break
+                }
+            }
+        }
     }
+
     const dealt = {}
     for (const cat of DECK_CATEGORIES) dealt[cat] = [...usedNow[cat]]
     return { hands, dealt }
@@ -124,25 +196,71 @@ function pickThreat(hands, random = Math.random) {
     return THREATS[Math.floor(random() * THREATS.length)]
 }
 
-// Хто з тих, хто вижив (і що в бункері), допоможе із загрозою, а хто заважатиме
-function threatVerdict(threat, survivors, bunker) {
-    const helps = new Set(threat?.helps || [])
-    const hurts = new Set(threat?.hurts || [])
-    const matches = [], troubles = []
+// Усі картки тих, хто вижив (з іменами), і що є в бункері
+function survivorCards(survivors, bunker) {
+    const list = []
     for (const { name, cards } of survivors) {
         for (const cat of DECK_CATEGORIES) {
-            const card = baseCard(cards?.[cat] ?? '')
-            if (helps.has(card)) matches.push({ who: name, what: cards[cat] })
-            if (hurts.has(card)) troubles.push({ who: name, what: cards[cat] })
+            if (cards?.[cat]) list.push({ who: name, what: cards[cat], base: baseCard(cards[cat]) })
         }
     }
-    for (const r of bunker?.rooms || []) if (helps.has(r)) matches.push({ who: 'Бункер', what: r })
-    if (bunker?.trait && helps.has(bunker.trait)) matches.push({ who: 'Бункер', what: bunker.trait })
-    if (bunker?.trait && hurts.has(bunker.trait)) troubles.push({ who: 'Бункер', what: bunker.trait })
+    for (const r of bunker?.rooms || []) list.push({ who: 'Бункер', what: r, base: r })
+    if (bunker?.trait) list.push({ who: 'Бункер', what: bunker.trait, base: bunker.trait })
+    return list
+}
+
+/**
+ * Вирок загрози: хто допоможе, хто завадить.
+ * Хворобу може «закрити» чужа картка (інгалятор, інсулін…), а поруч можуть опинитись картки-конфлікти (страх котів ↔ кіт)
+ */
+function threatVerdict(threat, survivors, bunker, disaster = '') {
+    const helps = new Set(threat?.helps || [])
+    const hurts = new Set(threat?.hurts || [])
+    const all = survivorCards(survivors, bunker)
+    const has = (card) => all.find(c => c.base === card)
+
+    const matches = all.filter(c => helps.has(c.base)).map(({ who, what }) => ({ who, what }))
+    const troubles = [], covered = []
+    for (const c of all) {
+        if (!hurts.has(c.base) || c.who === 'Бункер' && !bunker?.trait) continue
+        const cure = (COMPENSATES[c.base] || []).map(has).find(Boolean)
+        if (cure) covered.push({ who: c.who, what: c.what, by: `${cure.what} (${cure.who})` })
+        else troubles.push({ who: c.who, what: c.what })
+    }
+    for (const [a, b] of CONFLICTS) {
+        const x = has(a), y = has(b)
+        if (x && y) troubles.push({ who: x.who === y.who ? x.who : `${x.who} і ${y.who}`, what: `${x.what} ↔ ${y.what}` })
+    }
     const score = matches.length - troubles.length
     // Пороги підібрані моделюванням: «високі» досяжні, коли гравці свідомо лишають корисних (≈25% партій)
     const chance = score >= 2 ? 'high' : score >= 1 ? 'medium' : 'low'
-    return { matches, troubles, chance }
+    return { matches, troubles, covered, chance, luck: disasterLuck(disaster, survivors) }
+}
+
+// Катастрофа міняє знак деяких карток: кому з тих, хто вижив, пощастило, а кому ні
+function disasterLuck(disaster, survivors) {
+    const kinds = Object.keys(DISASTER_KINDS).filter(k => DISASTER_KINDS[k].includes(disaster))
+    const lucky = [], unlucky = []
+    for (const kind of kinds) {
+        const flip = KIND_FLIP[kind]
+        if (!flip) continue
+        for (const c of survivorCards(survivors, null)) {
+            if (flip.plus.includes(c.base)) lucky.push({ who: c.who, what: c.what })
+            if (flip.minus.includes(c.base)) unlucky.push({ who: c.who, what: c.what })
+        }
+    }
+    return { lucky, unlucky }
+}
+
+// Епілог: рядок долі для кожного, хто вижив, — за перевагою плюсів чи мінусів у його картках
+function epilogue(survivors, random = Math.random) {
+    return survivors.map(({ name, cards }) => {
+        const tags = DECK_CATEGORIES.map(cat => (cat === 'Професія' ? professionTag(cards?.[cat]) : cardTag(cards?.[cat])))
+        const plus = tags.filter(t => t === '+').length
+        const minus = tags.filter(t => t === '-' || t === '!').length
+        const mood = plus > minus ? '+' : minus > plus ? '-' : '0'
+        return { who: name, text: pickOne(EPILOGUE[mood], random) }
+    })
 }
 
 // Зовнішній світ: таємний сценарій і дві звістки
@@ -155,18 +273,12 @@ function setupOutside(random = Math.random) {
     return { scenarioId: scenario?.id ?? null, news }
 }
 
-// Епілог: чи знайшли інших — і чи варто було шукати
+// Епілог зовнішнього світу: чи знайшли інших — і чи варто було шукати
 function outsideVerdict(outside, survivors, bunker) {
     const scenario = OUTSIDE_SCENARIOS.find(s => s.id === outside?.scenarioId) || null
     const useful = new Set([...OUTSIDE_HELPS, ...(scenario?.extraHelps || [])])
-    const helpers = []
-    for (const { name, cards } of survivors) {
-        for (const cat of DECK_CATEGORIES) {
-            const card = baseCard(cards?.[cat] ?? '')
-            if (useful.has(card)) helpers.push({ who: name, what: cards[cat] })
-        }
-    }
-    for (const r of bunker?.rooms || []) if (useful.has(r)) helpers.push({ who: 'Бункер', what: r })
+    const helpers = survivorCards(survivors, { rooms: bunker?.rooms || [] })
+        .filter(c => useful.has(c.base)).map(({ who, what }) => ({ who, what }))
     const searched = helpers.length >= 2
     let ending
     if (scenario && searched) ending = 'Ви знайшли інших людей — бункер не останній'
@@ -182,6 +294,6 @@ function outsideVerdict(outside, survivors, bunker) {
 }
 
 module.exports = {
-    AGES, formatAge, CATEGORIES, DECK_CATEGORIES, TAG_OF, cardTag, baseCard, deckFor, handIsFair,
-    dealHands, pickThreat, threatVerdict, setupOutside, outsideVerdict,
+    AGES, formatAge, CATEGORIES, DECK_CATEGORIES, TAG_OF, cardTag, professionTag, baseCard, deckFor, handIsFair, handProblems,
+    dealHands, pickThreat, threatVerdict, epilogue, setupOutside, outsideVerdict, pickAgeBands,
 }

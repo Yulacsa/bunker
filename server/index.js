@@ -10,7 +10,7 @@ const fs = require('fs')
 const { createClient } = require('@supabase/supabase-js')
 const { DISASTER_DESCRIPTIONS, THREATS } = require('./content')
 const { BUNKER_TRAITS, HINTS } = require('./cards')
-const { CATEGORIES, deckFor, dealHands, pickThreat, threatVerdict, setupOutside, outsideVerdict } = require('./deal')
+const { CATEGORIES, deckFor, dealHands, pickThreat, threatVerdict, epilogue, setupOutside, outsideVerdict } = require('./deal')
 
 // ===== ПЕРЕВІРКА НАЛАШТУВАНЬ (.env) =====
 // Заглушки з шаблону (.env.example) або порожні значення вважаємо "не заповнено"
@@ -1267,6 +1267,7 @@ function processElimination(roomCode, room, eliminatedId, { voteBreakdown = [], 
         roundLog: gameOver ? room.roundLog : undefined,
         threat: gameOver ? room.finalResult.threat : undefined,
         threatVerdict: gameOver ? room.finalResult.threatVerdict : undefined,
+        epilogue: gameOver ? room.finalResult.epilogue : undefined,
         outside: gameOver ? room.finalResult.outside : undefined,
         voteBreakdown,
         abilityEvents,
@@ -1299,7 +1300,8 @@ function markGameEnded(room) {
         survivors: Object.values(room.players).filter(p => p.alive).map(p => p.name),
         roundLog: room.roundLog,
         threat: (room.threat || getRandom(THREATS)).text,
-        threatVerdict: threatVerdict(room.threat, survivorsWithCards(room), room.bunker),
+        threatVerdict: threatVerdict(room.threat, survivorsWithCards(room), room.bunker, room.disaster),
+        epilogue: epilogue(survivorsWithCards(room)),
         outside: room.outside ? { ...outsideVerdict(room.outside, survivorsWithCards(room), room.bunker), news: room.outside.news } : null,
         bunker: room.bunker,
     }
@@ -1350,6 +1352,7 @@ function endGameIfTooFewAlive(roomCode, room) {
         survivors: room.finalResult.survivors,
         threat: room.finalResult.threat,
         threatVerdict: room.finalResult.threatVerdict,
+        epilogue: room.finalResult.epilogue,
         outside: room.finalResult.outside,
         roundLog: room.roundLog,
         voteBreakdown: [],
