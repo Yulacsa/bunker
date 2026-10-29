@@ -65,6 +65,7 @@ export type RoundResult = {
     threat?: string
     threatVerdict?: ThreatVerdict
     outside?: OutsideVerdict | null
+    epilogue?: EpilogueLine[]
     // Здібність вибулого — відкривається разом із його картами
     eliminatedAbility?: { name: string; used: boolean } | null
 }
@@ -73,7 +74,16 @@ export type RoundResult = {
 export type Threat = { text: string }
 // Хто з тих, хто вижив (або що в бункері), допоможе з загрозою — а хто завадить
 export type VerdictLine = { who: string; what: string }
-export type ThreatVerdict = { matches: VerdictLine[]; troubles?: VerdictLine[]; chance: 'high' | 'medium' | 'low' }
+export type ThreatVerdict = {
+    matches: VerdictLine[]
+    troubles?: VerdictLine[]
+    // Хворобу «закрила» чужа картка (інгалятор, інсулін…)
+    covered?: (VerdictLine & { by: string })[]
+    // Катастрофа змінила знак карток: кому пощастило, а кому ні
+    luck?: { lucky: VerdictLine[]; unlucky: VerdictLine[] }
+    chance: 'high' | 'medium' | 'low'
+}
+export type EpilogueLine = { who: string; text: string }
 // Зовнішній світ: правда відкривається лише в кінці гри
 export type OutsideVerdict = { peopleExist: boolean; truth: string; ending: string; helpers: VerdictLine[]; news: string[] }
 

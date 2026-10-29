@@ -82,7 +82,7 @@ export default function PlayerCard({ player, isMe, revealed, voteMode, choice, i
                                 <span aria-hidden="true">{CAT_ICON[cat]}</span>
                                 <span className="trait-cat-label"> {CAT_LABEL[cat]}</span>
                             </span>
-                            <span className="trait-val revealed">
+                            <span className={`trait-val revealed${value?.startsWith('★') ? ' legendary' : ''}`}>
                                 {value}
                                 <CardHint value={value} />
                             </span>

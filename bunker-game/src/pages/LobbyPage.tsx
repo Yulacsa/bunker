@@ -58,6 +58,7 @@ export default function LobbyPage() {
     const [maxPlayers, setMaxPlayers] = useState(FREE_MAX) // ліміт кімнати від сервера
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
     const [adultContent, setAdultContent] = useState(false)
+    const [gentle, setGentle] = useState(false) // «Без болючих тем»
     const [errorMsg, setErrorMsg] = useState('')
     const [inviteStatus, setInviteStatus] = useState('')
     const [showRules, setShowRules] = useState(false)
@@ -280,6 +281,7 @@ export default function LobbyPage() {
                                 <div className="lobby-hint" style={{ padding: '4px 0' }}>★ Режим здібностей — лише в преміум-кімнаті</div>
                             )}
                             <Toggle on={adultContent} onChange={setAdultContent} label="Карти 18+" hint="Дорослі карти й важкі теми: насильство, наркотики, алкоголь" />
+                            <Toggle on={gentle} onChange={setGentle} label="Без болючих тем" hint="Без карток про війну, протези й смерть близьких" />
                         </div>
                     </section>
                 )}
@@ -323,7 +325,7 @@ export default function LobbyPage() {
                             <button
                                 className="btn lobby-start-btn"
                                 disabled={missing > 0}
-                                onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false, adultContent })}
+                                onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false, adultContent, gentle })}
                             >
                                 Почати гру
                             </button>

@@ -102,6 +102,27 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, sh
                                                 ))}
                                             </div>
                                         )}
+                                        {result.threatVerdict.covered && result.threatVerdict.covered.length > 0 && (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '6px' }}>
+                                                {result.threatVerdict.covered.map((m, i) => (
+                                                    <div key={i} style={line}>
+                                                        <span style={{ color: 'var(--accent)' }}>✓ {m.who}</span>
+                                                        <span style={{ color: 'var(--text3)' }}>: </span>{m.what}
+                                                        <span style={{ color: 'var(--text3)' }}> — виручить </span>{m.by}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {result.threatVerdict.luck && (result.threatVerdict.luck.lucky.length > 0 || result.threatVerdict.luck.unlucky.length > 0) && (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '6px' }}>
+                                                {result.threatVerdict.luck.lucky.map((m, i) => (
+                                                    <div key={'l' + i} style={line}>🍀 <span style={{ color: 'var(--accent)' }}>{m.who}</span>: {m.what} — саме для цієї катастрофи</div>
+                                                ))}
+                                                {result.threatVerdict.luck.unlucky.map((m, i) => (
+                                                    <div key={'u' + i} style={line}>🌧 <span style={{ color: 'var(--red2)' }}>{m.who}</span>: {m.what} — саме зараз не пощастило</div>
+                                                ))}
+                                            </div>
+                                        )}
                                         <div style={{ ...line, color: 'var(--text3)', lineHeight: 1.5 }}>Не згодні з вироком? Доведіть одне одному, хто б іще впорався!</div>
                                     </>
                                 ) : (
@@ -109,6 +130,16 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, sh
                                         Подивіться на карти тих, хто вижив, і на бункер. Чи впорається така команда? Обговоріть разом!
                                     </div>
                                 )}
+                            </div>
+                        )}
+                        {result.epilogue && result.epilogue.length > 0 && (
+                            <div style={{ width: '100%', marginBottom: '16px' }}>
+                                <div style={sectionTitle}>— Що було далі —</div>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                    {result.epilogue.map((e, i) => (
+                                        <div key={i} style={line}><span style={{ color: 'var(--accent)' }}>{e.who}</span> {e.text}</div>
+                                    ))}
+                                </div>
                             </div>
                         )}
                         {result.outside && (

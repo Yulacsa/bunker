@@ -140,6 +140,7 @@ export default function GamePage() {
                     roundLog: s.finalResult.roundLog,
                     threat: s.finalResult.threat,
                     threatVerdict: s.finalResult.threatVerdict,
+                    epilogue: s.finalResult.epilogue,
                     outside: s.finalResult.outside,
                     allRevealedCards: s.revealedCards,
                     allPlayers: s.players,
@@ -215,7 +216,7 @@ export default function GamePage() {
                 gameOver: r.gameOver, survivors: r.survivors,
                 allRevealedCards: r.revealedCards, allPlayers: r.players,
                 voteBreakdown: r.voteBreakdown, abilityEvents: r.abilityEvents,
-                roundLog: r.roundLog, threat: r.threat, threatVerdict: r.threatVerdict, outside: r.outside,
+                roundLog: r.roundLog, threat: r.threat, threatVerdict: r.threatVerdict, outside: r.outside, epilogue: r.epilogue,
                 eliminatedAbility: r.eliminatedAbility,
             })
         })

@@ -79,7 +79,7 @@ export default function MyCardsPanel({ myCards, myRevealed, canRevealMore, isBlo
                                 style={{ cursor: canClick ? 'pointer' : 'default', opacity: !canRevealMore && !isOpen ? 0.6 : 1 }}
                             >
                                 <div className="mci-cat">{CAT_ICON[cat]} {CAT_LABEL[cat]}</div>
-                                <div className="mci-val">{myCards[cat] ?? '?'}</div>
+                                <div className={`mci-val${myCards[cat]?.startsWith('★') ? ' legendary' : ''}`}>{myCards[cat] ?? '?'}</div>
                                 <MyHint value={myCards[cat]} />
                                 <div className={`mci-status ${isOpen ? 'open' : ''}`}>
                                     {isOpen ? '✓ відкрита' : isBlockedReveal ? 'відкриття заблоковано' : !canRevealMore ? 'ліміт цього раунду' : 'натисни, щоб розкрити'}

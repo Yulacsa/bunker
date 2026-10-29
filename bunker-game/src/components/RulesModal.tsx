@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import CardsDirectory from './CardsDirectory'
 
 // Короткі правила гри. Тексти — масивом, щоб легко правити разом зі змінами правил на сервері
 const SECTIONS: { title: string; lines: string[] }[] = [
@@ -13,7 +14,8 @@ const SECTIONS: { title: string; lines: string[] }[] = [
         title: '🃏 Твої картки',
         lines: [
             'У кожного 8 карток: Вік, Професія, Здоровʼя, Хобі, Багаж, Знання, Характер, Фобія. Професію видно одразу, решта — таємниця.',
-            'У кожного є і сильні, і слабкі картки. Незрозуміле слово? Натисни ⓘ біля картки.',
+            'У кожного є і сильні, і слабкі картки. Незрозуміле слово? Натисни ⓘ біля картки або відкрий «Довідник карток».',
+            'Іноді трапляється легендарна картка ★ — рідкісна й двосічна: сильний плюс разом із помітним мінусом.',
             'Карти можна прикрашати словами, але не можна показувати чужим те, що ти ще не відкрив(-ла).',
         ],
     },
@@ -73,12 +75,15 @@ const SECTIONS: { title: string; lines: string[] }[] = [
 ]
 
 export default function RulesModal({ onClose }: { onClose: () => void }) {
-    // Escape закриває вікно
+    const [showDirectory, setShowDirectory] = useState(false)
+    // Escape закриває вікно (але спершу — довідник, якщо він відкритий)
     useEffect(() => {
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !showDirectory) onClose() }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-    }, [onClose])
+    }, [onClose, showDirectory])
+
+    if (showDirectory) return <CardsDirectory onClose={() => setShowDirectory(false)} />
 
     return (
         <div className="overlay show" role="dialog" aria-modal="true" aria-labelledby="rules-title" onClick={onClose}>
@@ -92,7 +97,10 @@ export default function RulesModal({ onClose }: { onClose: () => void }) {
                         ))}
                     </section>
                 ))}
-                <button className="btn" onClick={onClose}>Зрозуміло</button>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', width: '100%' }}>
+                    <button className="btn grey" onClick={() => setShowDirectory(true)}>📖 Довідник карток</button>
+                    <button className="btn" onClick={onClose}>Зрозуміло</button>
+                </div>
             </div>
         </div>
     )

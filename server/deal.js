@@ -3,7 +3,7 @@ const {
     DECKS, ADULT_DECKS, PROFESSION_LEVELS, LEVEL_CHANCE, NO_LEVEL, DISASTER_KINDS, KIND_CARDS,
     OUTSIDE_NOBODY_CHANCE, OUTSIDE_SCENARIOS, OUTSIDE_HELPS, OUTSIDE_NEWS,
     AGE_BANDS, AGE_MINUS_FROM, CARD_AGE, LEGENDARY, LEGENDARY_CHANCE, LEGENDARY_MAX,
-    COMPENSATES, CONFLICTS, PAIRS, KIND_FLIP, EPILOGUE,
+    COMPENSATES, CONFLICTS, PAIRS, KIND_FLIP, EPILOGUE, SENSITIVE_CARDS, SENSITIVE_THREATS,
 } = require('./cards')
 const { THREATS } = require('./content')
 
@@ -50,12 +50,13 @@ const fitsAge = (card, age) => {
     return !range || (age >= range[0] && age <= range[1])
 }
 
-function deckFor(cat, adult) {
+// Колода категорії з урахуванням режимів кімнати: 18+ додає картки, «Без болючих тем» — прибирає
+function deckFor(cat, adult, gentle = false) {
     const out = []
     for (const decks of adult ? [DECKS, ADULT_DECKS] : [DECKS]) {
         for (const cards of Object.values(decks[cat] || {})) out.push(...cards)
     }
-    return out
+    return gentle ? out.filter(c => !SENSITIVE_CARDS.has(c)) : out
 }
 
 // Наскільки рука нечесна: 0 — чесна (хоч один плюс, від 1 до 3 мінусів, тяжкий мінус не більше одного)
@@ -108,7 +109,7 @@ function pickAgeBands(n, random) {
  * seen — картки, що вже були в попередніх партіях цієї кімнати ({cat: [..]}): їх даємо, лише коли нових не лишилось.
  * Повертає { hands: {playerId: {cat: text}}, dealt: {cat: [базові назви]} }
  */
-function dealHands(playerIds, { adult = false, disaster = '', seen = {}, random = Math.random } = {}) {
+function dealHands(playerIds, { adult = false, gentle = false, disaster = '', seen = {}, random = Math.random } = {}) {
     const kinds = Object.keys(DISASTER_KINDS).filter(k => DISASTER_KINDS[k].includes(disaster))
     const favoured = new Set(kinds.flatMap(k => KIND_CARDS[k]))
     const weightOf = (card) => (favoured.has(card) ? 2 : 1)
@@ -132,7 +133,7 @@ function dealHands(playerIds, { adult = false, disaster = '', seen = {}, random 
         for (let attempt = 0; attempt < 300 && bestProblems > 0; attempt++) {
             const h = {}
             for (const cat of DECK_CATEGORIES) {
-                const all = deckFor(cat, adult).filter(c => fitsAge(c, age))
+                const all = deckFor(cat, adult, gentle).filter(c => fitsAge(c, age))
                 const free = all.filter(c => !usedNow[cat].has(c))
                 const fresh = free.filter(c => !(seen[cat] || []).includes(c))
                 const pool = fresh.length > 0 ? fresh : (free.length > 0 ? free : all)
@@ -142,7 +143,7 @@ function dealHands(playerIds, { adult = false, disaster = '', seen = {}, random 
             // Рідкісна легендарна картка — замість звичайної в одній категорії
             if (legendaryLeft > 0 && random() < LEGENDARY_CHANCE) {
                 const cat = pickOne(Object.keys(LEGENDARY), random)
-                const options = LEGENDARY[cat].filter(c => !usedNow[cat].has(c))
+                const options = LEGENDARY[cat].filter(c => !usedNow[cat].has(c) && !(gentle && SENSITIVE_CARDS.has(c)))
                 if (options.length) h[cat] = pickOne(options, random)
             }
             const problems = handProblems(h, age)
@@ -185,15 +186,16 @@ function playersHolding(hands, list) {
 
 // Загроза під склад: здебільшого така, з якою 1–3 гравці можуть допомогти, — тоді є про що сперечатись.
 // Невелика частка — зовсім випадкова, щоб загрозу не можна було вгадати за картками
-function pickThreat(hands, random = Math.random) {
+function pickThreat(hands, random = Math.random, gentle = false) {
+    const threats = gentle ? THREATS.filter(t => !SENSITIVE_THREATS.has(t.text)) : THREATS
     if (random() >= 0.15) {
-        const fitting = THREATS.filter(t => {
+        const fitting = threats.filter(t => {
             const n = playersHolding(hands, t.helps)
             return n >= 1 && n <= 3
         })
         if (fitting.length > 0) return fitting[Math.floor(random() * fitting.length)]
     }
-    return THREATS[Math.floor(random() * THREATS.length)]
+    return threats[Math.floor(random() * threats.length)]
 }
 
 // Усі картки тих, хто вижив (з іменами), і що є в бункері

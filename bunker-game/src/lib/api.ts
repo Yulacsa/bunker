@@ -55,3 +55,17 @@ export async function createCheckoutSession(returnTo: 'home' | 'lobby' = 'home')
     if (!res.ok) throw new Error(data.error || 'Помилка оплати')
     return data.url
 }
+
+// Довідник карток (для новачків): усі звичайні картки з поясненнями, без тегів сили
+export type CardsDirectory = { categories: Record<string, string[]>; hints: Record<string, string> }
+let directoryCache: Promise<CardsDirectory> | null = null
+export function getCardsDirectory(): Promise<CardsDirectory> {
+    if (!directoryCache) {
+        directoryCache = fetch(`${API_URL}/api/cards`).then(r => {
+            if (!r.ok) throw new Error('Не вдалося завантажити довідник')
+            return r.json()
+        })
+        directoryCache.catch(() => { directoryCache = null })
+    }
+    return directoryCache
+}

@@ -741,6 +741,24 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
   .trait-cat { min-width: 24px !important; }
 }
 
+/* Легендарна картка ★ — рідкісна, двосічна: виділяємо золотою рамкою */
+.legendary {
+  display: inline-block;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  padding: 1px 6px;
+  background: linear-gradient(90deg, rgba(200,168,75,0.18), rgba(200,168,75,0.05));
+  box-shadow: 0 0 10px rgba(200,168,75,0.35);
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .legendary { animation: legendary-glow 2.4s ease-in-out infinite; }
+}
+@keyframes legendary-glow {
+  0%, 100% { box-shadow: 0 0 6px rgba(200,168,75,0.25); }
+  50% { box-shadow: 0 0 14px rgba(200,168,75,0.55); }
+}
+
 /* ===== НІЧИЯ: ВИБІР ВАРІАНТУ ===== */
 .tie-option {
   display: flex;

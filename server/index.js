@@ -9,7 +9,7 @@ const crypto = require('crypto')
 const fs = require('fs')
 const { createClient } = require('@supabase/supabase-js')
 const { DISASTER_DESCRIPTIONS, THREATS } = require('./content')
-const { BUNKER_TRAITS, HINTS } = require('./cards')
+const { BUNKER_TRAITS, HINTS, DECKS, SENSITIVE_DISASTERS } = require('./cards')
 const { CATEGORIES, deckFor, dealHands, pickThreat, threatVerdict, epilogue, setupOutside, outsideVerdict } = require('./deal')
 
 // ===== ПЕРЕВІРКА НАЛАШТУВАНЬ (.env) =====
@@ -233,6 +233,19 @@ app.use(express.json({ limit: '10kb' }))
 // ===== СТАТУС ПОТОЧНОГО КОРИСТУВАЧА (VIP) =====
 // Клієнт більше не читає vip_users сам — питає сервер
 // Для хостингу: «сервер живий?» — якщо перестане відповідати, хостинг його перезапустить
+// Довідник карток: усі звичайні картки (без 18+ і без тегів сили) з поясненнями — для новачків
+let cardsDirectory = null
+app.get('/api/cards', rateLimit({ windowMs: 60 * 1000, max: 30 }), (req, res) => {
+    if (!cardsDirectory) {
+        const categories = {}
+        for (const [cat, byTag] of Object.entries(DECKS)) {
+            categories[cat] = Object.values(byTag).flat().sort((a, b) => a.localeCompare(b, 'uk'))
+        }
+        cardsDirectory = { categories, hints: HINTS }
+    }
+    res.set('Cache-Control', 'public, max-age=3600').json(cardsDirectory)
+})
+
 app.get('/health', (req, res) => {
     res.json({ ok: true, rooms: rooms.size })
 })
@@ -1474,7 +1487,7 @@ io.on('connection', (socket) => {
         io.to(roomCode).emit('ROOM_INFO', roomInfo(roomCode, room))
     })
 
-    on('START_GAME', ({ roomCode, abilitiesEnabled, adultContent }) => {
+    on('START_GAME', ({ roomCode, abilitiesEnabled, adultContent, gentle }) => {
         const room = getRoom(roomCode)
         if (!room || room.hostId !== me) return
         if (room.phase !== 'lobby') return
@@ -1485,15 +1498,17 @@ io.on('connection', (socket) => {
 
         // Режим 18+ — вибір хоста, за замовчуванням вимкнений
         room.adultContent = adultContent === true
+        // «Без болючих тем»: без карток про війну, протези, смерть близьких (окремо від 18+)
+        room.gentle = gentle === true
         // Нічию вирішують самі гравці; пропустити раунд можна лише раз за гру
         room.tieDecision = null
         room.skipUsed = false
 
         // Катастрофа — до роздачі: доречні до неї картки трапляються трохи частіше
-        room.disaster = getRandom(DISASTERS)
+        room.disaster = getRandom(room.gentle ? DISASTERS.filter(d => !SENSITIVE_DISASTERS.has(d)) : DISASTERS)
         // Чесна роздача (у кожного є і плюси, і мінуси); картки з попередніх партій цієї кімнати — в останню чергу
         const { hands, dealt } = dealHands(Object.keys(room.players), {
-            adult: room.adultContent, disaster: room.disaster, seen: room.seenCards || {},
+            adult: room.adultContent, gentle: room.gentle, disaster: room.disaster, seen: room.seenCards || {},
         })
         room.seenCards = room.seenCards || {}
         for (const [cat, list] of Object.entries(dealt)) {
@@ -1517,7 +1532,7 @@ io.on('connection', (socket) => {
         room.blockedRevealNext = null
         room.blockedRevealCurrent = null
         // Загроза таємна до середини гри — клієнтам її не шлемо, щоб не підглянули в DevTools
-        room.threat = pickThreat(room.cards)
+        room.threat = pickThreat(room.cards, Math.random, room.gentle)
         // Зовнішній світ: таємно — чи є ще люди; дві звістки посеред гри
         room.outside = setupOutside()
         room.outsideNewsShown = 0
@@ -1778,7 +1793,7 @@ io.on('connection', (socket) => {
             case 'reassign_fact':
             case 'reassign_hobby': {
                 const cat = ability.reassignCat
-                const deck = deckFor(cat, room.adultContent)
+                const deck = deckFor(cat, room.adultContent, room.gentle)
                 const available = deck.filter(v => v !== room.cards[me][cat])
                 room.cards[me][cat] = getRandom(available.length > 0 ? available : deck)
                 io.to(playerChannel(me)).emit('MY_CARDS_UPDATE', { myCards: room.cards[me] })
