@@ -6,6 +6,7 @@ import type { Price } from '../lib/api'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import { useGameStore } from '../store/gameStore'
 import RulesModal from '../components/RulesModal'
+import GenderPicker from '../components/GenderPicker'
 import socket from '../lib/socket'
 
 const MAX_NAME_LENGTH = 20
@@ -18,6 +19,7 @@ export default function HomePage() {
     const [price, setPrice] = useState<Price | null>(null)
     // Імʼя з минулої гри — не треба вводити щоразу
     const [playerName, setLocalName] = useState(() => useGameStore.getState().playerName)
+    const gender = useGameStore(s => s.gender)
     const navigate = useNavigate()
     const [searchParams] = useSearchParams()
     const { setPlayerName, setRoomCode, setIsHost } = useGameStore()
@@ -136,6 +138,7 @@ export default function HomePage() {
                             onChange={e => setLocalName(e.target.value)}
                             placeholder="Введи своє імʼя"
                         />
+                        <GenderPicker value={gender} onChange={(g) => useGameStore.getState().setGender(g)} />
                         {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
 
                         {!showJoin ? (

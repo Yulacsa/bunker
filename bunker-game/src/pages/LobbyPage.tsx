@@ -4,6 +4,8 @@ import { useGameStore } from '../store/gameStore'
 import socket from '../lib/socket'
 import { inviteLink, shareOrCopy } from '../lib/share'
 import RulesModal, { RulesButton } from '../components/RulesModal'
+import GenderPicker from '../components/GenderPicker'
+import type { Gender } from '../store/gameStore'
 import { createCheckoutSession, getMe, formatPrice } from '../lib/api'
 import type { Price } from '../lib/api'
 import type { Bunker, Player } from '../types'
@@ -50,6 +52,7 @@ export default function LobbyPage() {
     const navigate = useNavigate()
     const roomCode = useGameStore(s => s.roomCode)
     const isHostStore = useGameStore(s => s.isHost)
+    const gender = useGameStore(s => s.gender)
     const myId = useGameStore(s => s.myId)
 
     const [players, setPlayers] = useState<Record<string, Player>>({})
@@ -85,9 +88,9 @@ export default function LobbyPage() {
             setDisconnected(false)
             const { roomCode: code, playerName: name, isHost } = useGameStore.getState()
             if (code) {
-                socket.emit('JOIN_ROOM', { roomCode: code, playerName: name })
+                socket.emit('JOIN_ROOM', { roomCode: code, playerName: name, gender: useGameStore.getState().gender })
             } else if (isHost) {
-                socket.emit('CREATE_ROOM', { playerName: name })
+                socket.emit('CREATE_ROOM', { playerName: name, gender: useGameStore.getState().gender })
             }
         }
 
@@ -241,6 +244,14 @@ export default function LobbyPage() {
                     <div className={`lobby-badge${roomIsVip ? ' vip' : ''}`}>
                         {roomIsVip ? `★ Преміум-кімната · до ${maxPlayers} гравців` : `Безкоштовна кімната · до ${maxPlayers} гравців`}
                     </div>
+                </section>
+
+                {/* Рід у картках можна змінити до початку гри — сервер оновить його при повторному вході */}
+                <section className="lobby-card">
+                    <GenderPicker value={gender} onChange={(g: Gender) => {
+                        useGameStore.getState().setGender(g)
+                        if (roomCode) socket.emit('JOIN_ROOM', { roomCode, playerName: useGameStore.getState().playerName, gender: g })
+                    }} />
                 </section>
 
                 <section className="lobby-section">

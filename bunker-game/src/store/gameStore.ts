@@ -2,10 +2,14 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Bunker, Player } from '../types'
 
+// Як писати картки про гравця: він / вона / нейтрально (з дужками «(-ла)»)
+export type Gender = 'm' | 'f' | 'n'
+
 type GameStore = {
     myId: string        // стабільний id гравця від сервера (WHOAMI), не socket.id
     roomCode: string
     playerName: string
+    gender: Gender
     isHost: boolean
     isVip: boolean
     players: Record<string, Player>
@@ -15,6 +19,7 @@ type GameStore = {
     setMyId: (id: string) => void
     setRoomCode: (code: string) => void
     setPlayerName: (name: string) => void
+    setGender: (gender: Gender) => void
     setIsHost: (value: boolean) => void
     setIsVip: (value: boolean) => void
     setPlayers: (players: Record<string, Player>) => void
@@ -28,6 +33,7 @@ export const useGameStore = create<GameStore>()(
             myId: '',
             roomCode: '',
             playerName: '',
+            gender: 'n',
             isHost: false,
             isVip: false,
             players: {},
@@ -37,6 +43,7 @@ export const useGameStore = create<GameStore>()(
             setMyId: (id) => set({ myId: id }),
             setRoomCode: (code) => set({ roomCode: code }),
             setPlayerName: (name) => set({ playerName: name }),
+            setGender: (gender) => set({ gender }),
             setIsHost: (value) => set({ isHost: value }),
             setIsVip: (value) => set({ isVip: value }),
             setPlayers: (players) => set({ players }),
@@ -45,10 +52,11 @@ export const useGameStore = create<GameStore>()(
         }),
         {
             name: 'bunker-game-store',
-            // Зберігаємо тільки roomCode і playerName — щоб не вилетіти при оновленні сторінки
+            // Зберігаємо тільки roomCode, імʼя й рід — щоб не вилетіти при оновленні сторінки
             partialize: (state) => ({
                 roomCode: state.roomCode,
                 playerName: state.playerName,
+                gender: state.gender,
             }),
         }
     )

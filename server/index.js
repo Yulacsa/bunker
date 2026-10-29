@@ -10,6 +10,7 @@ const fs = require('fs')
 const { createClient } = require('@supabase/supabase-js')
 const { DISASTER_DESCRIPTIONS, THREATS } = require('./content')
 const { BUNKER_TRAITS, HINTS, DECKS, SENSITIVE_DISASTERS } = require('./cards')
+const { genderize, regender, cleanGender, neutralOf } = require('./gender')
 const { CATEGORIES, deckFor, dealHands, pickThreat, threatVerdict, epilogue, setupOutside, outsideVerdict } = require('./deal')
 
 // ===== ПЕРЕВІРКА НАЛАШТУВАНЬ (.env) =====
@@ -705,12 +706,12 @@ function resetAbilityEffects(room) {
     // blockedRevealNext залишається між раундами
 }
 
-function createRoom(roomCode, hostId, hostName, isVip) {
+function createRoom(roomCode, hostId, hostName, isVip, gender = 'n') {
     const room = {
         hostId,
         isVip,  // ліміти кімнати — за статусом того, хто її створив
         phase: 'lobby',
-        players: { [hostId]: { id: hostId, name: hostName, isHost: true, alive: true, connected: true } },
+        players: { [hostId]: { id: hostId, name: hostName, isHost: true, alive: true, connected: true, gender: cleanGender(gender) } },
         cards: {},
         revealedCards: {},
         votes: {},
@@ -843,10 +844,11 @@ setInterval(() => {
 }, 60 * 1000).unref()
 
 // Додаємо гравця в лобі з перевіркою фази, ліміту та імені
-function joinRoom(socket, roomCode, room, playerName) {
+function joinRoom(socket, roomCode, room, playerName, gender = 'n') {
     const me = socket.data.playerId
     if (room.players[me]) {
-        // Повернення після оновлення сторінки / розриву
+        // Повернення після оновлення сторінки / розриву. У лобі можна змінити рід (до роздачі карток)
+        if (room.phase === 'lobby') room.players[me].gender = cleanGender(gender)
         markConnected(socket, roomCode, room, me)
         socket.emit('ROOM_INFO', roomInfo(roomCode, room))
         socket.emit('PLAYERS_UPDATE', room.players)
@@ -873,7 +875,7 @@ function joinRoom(socket, roomCode, room, playerName) {
         return
     }
     leaveOtherRooms(socket, roomCode) // гравець може бути лише в одній кімнаті
-    room.players[me] = { id: me, name: playerName, isHost: false, alive: true, connected: true }
+    room.players[me] = { id: me, name: playerName, isHost: false, alive: true, connected: true, gender: cleanGender(gender) }
     socket.join(roomCode)
     socket.emit('ROOM_INFO', roomInfo(roomCode, room))
     io.to(roomCode).emit('PLAYERS_UPDATE', room.players)
@@ -1334,7 +1336,19 @@ function maybeRevealThreat(roomCode, room) {
 }
 
 const survivorsWithCards = (room) =>
-    Object.values(room.players).filter(p => p.alive).map(p => ({ name: p.name, cards: room.cards[p.id] }))
+    Object.values(room.players).filter(p => p.alive).map(p => ({ name: p.name, cards: room.cards[p.id], gender: p.gender }))
+
+// Картки перейшли до іншого гравця (обмін) — переписуємо під рід нового власника
+function regenderCards(room, ...playerIds) {
+    for (const id of playerIds) {
+        const g = room.players[id]?.gender
+        for (const cat of Object.keys(room.cards[id] || {})) room.cards[id][cat] = regender(room.cards[id][cat], g)
+    }
+}
+
+// Пояснення ⓘ для обох форм роду («Пережила…» знаходить пояснення «Пережив(-ла)…»)
+const HINTS_ALL = {}
+for (const [k, v] of Object.entries(HINTS)) for (const g of ['n', 'm', 'f']) HINTS_ALL[genderize(k, g)] = v
 
 // Звістки ззовні: перша — після першого виключення, друга — перед останнім раундом
 function maybeSendOutsideNews(roomCode, room) {
@@ -1418,7 +1432,7 @@ io.on('connection', (socket) => {
     }
 
     // Код кімнати генерує сервер — так коди не повторюються
-    on('CREATE_ROOM', async ({ playerName }) => {
+    on('CREATE_ROOM', async ({ playerName, gender }) => {
         const name = cleanName(playerName)
         if (!name) {
             socket.emit('JOIN_ERROR', { message: 'Введи імʼя' })
@@ -1437,14 +1451,14 @@ io.on('connection', (socket) => {
         socket.data.isVip = await checkVipServer({ id: socket.data.userId, email: socket.data.email })
         leaveOtherRooms(socket, null) // гравець може бути лише в одній кімнаті
         const roomCode = generateRoomCode()
-        const room = createRoom(roomCode, me, name, socket.data.isVip)
+        const room = createRoom(roomCode, me, name, socket.data.isVip, gender)
         socket.join(roomCode)
         socket.emit('ROOM_CREATED', { roomCode })
         socket.emit('ROOM_INFO', roomInfo(roomCode, room))
         io.to(roomCode).emit('PLAYERS_UPDATE', room.players)
     })
 
-    on('JOIN_ROOM', ({ roomCode, playerName }) => {
+    on('JOIN_ROOM', ({ roomCode, playerName, gender }) => {
         const name = cleanName(playerName)
         // Захист від перебору кодів: забагато промахів поспіль — тимчасово не пускаємо
         if (!allowJoinAttempt(userId)) {
@@ -1458,7 +1472,7 @@ io.on('connection', (socket) => {
             return
         }
         if (!name && !room.players[me]) { socket.emit('JOIN_ERROR', { message: 'Введи імʼя' }); return }
-        joinRoom(socket, roomCode, room, name)
+        joinRoom(socket, roomCode, room, name, gender)
     })
 
     on('LEAVE_ROOM', ({ roomCode }) => {
@@ -1515,6 +1529,9 @@ io.on('connection', (socket) => {
             room.seenCards[cat] = [...new Set([...(room.seenCards[cat] || []), ...list])].slice(-400)
         }
         for (const [playerId, cards] of Object.entries(hands)) {
+            // Текст карток — під рід власника («Пережила катастрофу»)
+            const gender = room.players[playerId]?.gender
+            for (const cat of Object.keys(cards)) cards[cat] = genderize(cards[cat], gender)
             room.cards[playerId] = cards
             room.revealedCards[playerId] = { 'Професія': cards['Професія'] }
         }
@@ -1576,7 +1593,7 @@ io.on('connection', (socket) => {
             // Лише назва: що допоможе — гравці вирішують самі, а гра покаже в кінці
             threat: room.threatRevealed ? { text: room.threat.text } : null,
             outsideNews: room.outside ? room.outside.news.slice(0, room.outsideNewsShown || 0) : [],
-            hints: HINTS,
+            hints: HINTS_ALL,
             bunker: room.bunker,
             phase: room.phase,
             tiedCandidates: room.tiedCandidates,
@@ -1750,6 +1767,7 @@ io.on('connection', (socket) => {
                 const myVal = room.cards[me][category]
                 room.cards[me][category] = room.cards[targetId][category]
                 room.cards[targetId][category] = myVal
+                regenderCards(room, me, targetId)
                 io.to(playerChannel(me)).emit('MY_CARDS_UPDATE', { myCards: room.cards[me] })
                 io.to(playerChannel(targetId)).emit('MY_CARDS_UPDATE', { myCards: room.cards[targetId] })
                 break
@@ -1762,6 +1780,7 @@ io.on('connection', (socket) => {
                     room.cards[me][cat] = room.cards[targetId][cat]
                     room.cards[targetId][cat] = mine
                 }
+                regenderCards(room, me, targetId)
                 io.to(playerChannel(me)).emit('MY_CARDS_UPDATE', { myCards: room.cards[me] })
                 io.to(playerChannel(targetId)).emit('MY_CARDS_UPDATE', { myCards: room.cards[targetId] })
                 break
@@ -1774,6 +1793,7 @@ io.on('connection', (socket) => {
                 const val1 = room.cards[targetId][cat]
                 room.cards[targetId][cat] = room.cards[target2Id][cat]
                 room.cards[target2Id][cat] = val1
+                regenderCards(room, targetId, target2Id)
                 io.to(playerChannel(targetId)).emit('MY_CARDS_UPDATE', { myCards: room.cards[targetId] })
                 io.to(playerChannel(target2Id)).emit('MY_CARDS_UPDATE', { myCards: room.cards[target2Id] })
                 break
@@ -1794,8 +1814,8 @@ io.on('connection', (socket) => {
             case 'reassign_hobby': {
                 const cat = ability.reassignCat
                 const deck = deckFor(cat, room.adultContent, room.gentle)
-                const available = deck.filter(v => v !== room.cards[me][cat])
-                room.cards[me][cat] = getRandom(available.length > 0 ? available : deck)
+                const available = deck.filter(v => v !== neutralOf(room.cards[me][cat]))
+                room.cards[me][cat] = genderize(getRandom(available.length > 0 ? available : deck), room.players[me]?.gender)
                 io.to(playerChannel(me)).emit('MY_CARDS_UPDATE', { myCards: room.cards[me] })
                 break
             }

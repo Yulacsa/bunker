@@ -6,6 +6,7 @@ const {
     COMPENSATES, CONFLICTS, PAIRS, KIND_FLIP, EPILOGUE, SENSITIVE_CARDS, SENSITIVE_THREATS,
 } = require('./cards')
 const { THREATS } = require('./content')
+const { registerTexts, neutralOf, genderize } = require('./gender')
 
 const AGES = AGE_BANDS.flatMap(b => b.ages)
 
@@ -30,15 +31,17 @@ for (const decks of [DECKS, ADULT_DECKS]) {
 }
 for (const list of Object.values(LEGENDARY)) for (const c of list) TAG_OF.set(c, '0')
 const LEVEL_TAG = new Map(PROFESSION_LEVELS.map(l => [l.text, l.tag || '0']))
+// Рід: «Пережила» → «Пережив(-ла)» — щоб теги й звʼязки працювали для будь-якого роду
+registerTexts([...TAG_OF.keys(), ...LEVEL_TAG.keys(), ...Object.values(EPILOGUE).flat()])
 
-const baseCard = (text) => String(text).split(' · ')[0]
+const baseCard = (text) => neutralOf(String(text).split(' · ')[0])
 const cardTag = (text) => TAG_OF.get(baseCard(text)) ?? '0'
 
 // Сила професії зі стажем: «Хірург · диплом купив(-ла)» слабша за просто «Хірург»
 const STEP = { '!': -2, '-': -1, '0': 0, '+': 1 }
 function professionTag(text) {
     const base = STEP[cardTag(text)]
-    const level = STEP[LEVEL_TAG.get(String(text).split(' · ')[1]) || '0']
+    const level = STEP[LEVEL_TAG.get(neutralOf(String(text).split(' · ')[1] || '')) || '0']
     const sum = Math.max(-1, Math.min(1, base + level))
     return sum > 0 ? '+' : sum < 0 ? (base === -2 ? '!' : '-') : '0'
 }
@@ -256,12 +259,12 @@ function disasterLuck(disaster, survivors) {
 
 // Епілог: рядок долі для кожного, хто вижив, — за перевагою плюсів чи мінусів у його картках
 function epilogue(survivors, random = Math.random) {
-    return survivors.map(({ name, cards }) => {
+    return survivors.map(({ name, cards, gender }) => {
         const tags = DECK_CATEGORIES.map(cat => (cat === 'Професія' ? professionTag(cards?.[cat]) : cardTag(cards?.[cat])))
         const plus = tags.filter(t => t === '+').length
         const minus = tags.filter(t => t === '-' || t === '!').length
         const mood = plus > minus ? '+' : minus > plus ? '-' : '0'
-        return { who: name, text: pickOne(EPILOGUE[mood], random) }
+        return { who: name, text: genderize(pickOne(EPILOGUE[mood], random), gender) }
     })
 }
 

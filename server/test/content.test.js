@@ -142,3 +142,18 @@ test('тексти карток охайні', () => {
         assert.ok(c.length <= (c.startsWith('★') ? 110 : 90), `задовга (${c.length}): «${c}»`)
     }
 })
+
+// Рід: кожна картка в формі «він» і «вона» повертається до нейтральної назви (теги й загрози не ламаються)
+test('рід у картках: форми «він/вона» впізнаються як та сама картка', () => {
+    const { genderize, neutralOf } = require('../gender')
+    for (const c of TAG_OF.keys()) {
+        for (const g of ['m', 'f']) {
+            const form = genderize(c, g)
+            assert.ok(!form.includes('(-') && !form.includes('(а)'), `лишились дужки (${g}): «${form}»`)
+            assert.equal(neutralOf(form), c, `не повертається: «${form}»`)
+        }
+    }
+    assert.equal(genderize('Пережив(-ла) катастрофу', 'f'), 'Пережила катастрофу')
+    assert.equal(genderize('Уже раз сидів(-ла) у бункері й вийшов(-ла) звідти сам(-а)', 'f'), 'Уже раз сиділа у бункері й вийшла звідти сама')
+    assert.equal(genderize('Сліпий(-а)', 'm'), 'Сліпий')
+})
