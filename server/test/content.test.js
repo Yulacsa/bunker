@@ -1,7 +1,10 @@
 // Контент і роздача: назви в загрозах існують, дублів немає, роздача чесна (тисячі прогонів)
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { DECKS, ADULT_DECKS, HINTS, KIND_CARDS, DISASTER_KINDS, BUNKER_TRAITS, OUTSIDE_HELPS, OUTSIDE_SCENARIOS } = require('../cards')
+const {
+    DECKS, ADULT_DECKS, HINTS, KIND_CARDS, DISASTER_KINDS, BUNKER_TRAITS, OUTSIDE_HELPS, OUTSIDE_SCENARIOS,
+    CARD_AGE, COMPENSATES, CONFLICTS, PAIRS, KIND_FLIP, LEGENDARY,
+} = require('../cards')
 const { THREATS, DISASTER_DESCRIPTIONS } = require('../content')
 const { DECK_CATEGORIES, TAG_OF, cardTag, dealHands, handIsFair, pickThreat, threatVerdict, setupOutside, outsideVerdict } = require('../deal')
 
@@ -37,6 +40,10 @@ test('назви в загрозах, звʼязку з зовнішнім св�
     for (const s of OUTSIDE_SCENARIOS) for (const h of s.extraHelps) assert.ok(known.has(h), `сценарій ${s.id}: «${h}»`)
     for (const k of Object.keys(HINTS)) assert.ok(known.has(k), `підказка до невідомої картки «${k}»`)
     for (const list of Object.values(KIND_CARDS)) for (const c of list) assert.ok(known.has(c), `KIND_CARDS: «${c}»`)
+    for (const [k, v] of Object.entries(COMPENSATES)) for (const c of [k, ...v]) assert.ok(known.has(c), `COMPENSATES: «${c}»`)
+    for (const pair of [...CONFLICTS, ...PAIRS]) for (const c of pair) assert.ok(known.has(c), `CONFLICTS/PAIRS: «${c}»`)
+    for (const f of Object.values(KIND_FLIP)) for (const c of [...f.plus, ...f.minus]) assert.ok(known.has(c), `KIND_FLIP: «${c}»`)
+    for (const c of Object.keys(CARD_AGE)) assert.ok(known.has(c), `CARD_AGE: «${c}»`)
     for (const list of Object.values(DISASTER_KINDS)) {
         for (const d of list) assert.ok(DISASTER_DESCRIPTIONS[d], `DISASTER_KINDS: невідома катастрофа «${d}»`)
     }
@@ -95,7 +102,7 @@ test('загроза під склад; вирок рахує і допомог�
 
     const threat = THREATS.find(t => t.text.startsWith('Пожежа на складі'))
     const survivors = [
-        { name: 'Оля', cards: { 'Професія': 'Пожежник · стаж 5 років', 'Фобія': 'Пірофобія — страх вогню' } },
+        { name: 'Оля', cards: { 'Професія': 'Пожежник · стаж 5 років', 'Фобія': 'Страх вогню (пірофобія)' } },
         { name: 'Ігор', cards: { 'Багаж': 'Костюм пожежника' } },
     ]
     const v = threatVerdict(threat, survivors, { rooms: ['Система фільтрації води'], trait: '' })
@@ -113,4 +120,25 @@ test('зовнішній світ: дві звістки; у вироку — п
     assert.match(v.ending, /знайшли/)
     const none = outsideVerdict({ scenarioId: null, news: [] }, [], { rooms: [] })
     assert.equal(none.peopleExist, false)
+})
+
+test('баланс колод: у кожній ≥35 карток, мінусів не більше 70%, є плюси', () => {
+    for (const [cat, byTag] of Object.entries(DECKS)) {
+        const n = (t) => (byTag[t] || []).length
+        const total = Object.values(byTag).flat().length
+        assert.ok(total >= 35, `${cat}: лише ${total} карток`)
+        assert.ok((n('-') + n('!')) / total <= 0.7, `${cat}: забагато мінусів`)
+        assert.ok(n('+') >= 3, `${cat}: замало плюсів`)
+    }
+})
+
+// «Лінтер» тексту карток: без російських літер, парні дужки, без подвійних пробілів, не надто довгі
+test('тексти карток охайні', () => {
+    const all = [...TAG_OF.keys(), ...BUNKER_TRAITS, ...Object.values(LEGENDARY).flat()]
+    for (const c of all) {
+        assert.ok(!/[ыэъё]/i.test(c), `російська літера: «${c}»`)
+        assert.equal((c.match(/\(/g) || []).length, (c.match(/\)/g) || []).length, `дужки: «${c}»`)
+        assert.ok(!/  /.test(c) && c === c.trim(), `пробіли: «${c}»`)
+        assert.ok(c.length <= (c.startsWith('★') ? 110 : 90), `задовга (${c.length}): «${c}»`)
+    }
 })
