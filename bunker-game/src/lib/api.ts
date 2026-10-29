@@ -2,7 +2,7 @@ import supabase from './supabase'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 
-// Ціна преміуму зі Stripe: amount у копійках/центах, currency — 'uah', 'usd'…
+// Ціна преміуму (з налаштувань сервера): amount у копійках/центах, currency — 'uah', 'usd'…
 export type Price = { amount: number; currency: string }
 
 export type MeInfo = { isVip: boolean; price: Price | null }

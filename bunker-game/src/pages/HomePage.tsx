@@ -44,7 +44,7 @@ export default function HomePage() {
         })
     }, [navigate])
 
-    // Після оплати Stripe повідомляє сервер не миттєво — перевіряємо статус кожні 3 с до хвилини
+    // Після оплати банк повідомляє сервер не миттєво — перевіряємо статус кожні 3 с до хвилини
     useEffect(() => {
         if (paymentStatus !== 'success' || isVip) return
         let attempts = 0

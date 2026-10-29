@@ -186,7 +186,7 @@ export default function LobbyPage() {
         getMe().then(me => setPrice(me.price)).catch(() => {})
     }, [showUpgrade, price])
 
-    // Повернулись з оплати: Stripe повідомляє сервер не миттєво — перепитуємо кожні 3 с до хвилини
+    // Повернулись з оплати: банк повідомляє сервер не миттєво — перепитуємо кожні 3 с до хвилини
     useEffect(() => {
         if (payment !== 'success' || !canUpgrade || !roomCode) return
         socket.emit('REFRESH_VIP', { roomCode })
@@ -195,7 +195,7 @@ export default function LobbyPage() {
             socket.emit('REFRESH_VIP', { roomCode })
             if (++attempts >= 20) {
                 clearInterval(timer)
-                setRefreshGaveUp(true) // Stripe затримався — даємо кнопку спробувати ще раз
+                setRefreshGaveUp(true) // банк затримався — даємо кнопку спробувати ще раз
             }
         }, 3000)
         return () => clearInterval(timer)

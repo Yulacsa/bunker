@@ -35,12 +35,13 @@
    - `VITE_API_URL` — адреса сервера з кроку 1 (`https://<твій-сервер>.onrender.com`)
 4. Файл `public/_redirects` уже є — завдяки йому працюють прямі посилання на сторінки (`/join/КОД`, `/reset-password`).
 
-## 3. Підключити адреси в Supabase і Stripe
+## 3. Підключити адреси в Supabase й оплату
 
 - **Supabase → Authentication → URL Configuration:**
   - Site URL — адреса клієнта;
   - Redirect URLs — додай `https://<клієнт>/reset-password`.
-- **Stripe → Developers → Webhooks:** endpoint `https://<сервер>/api/webhook`, події `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`. Секрет `whsec_…` встав у змінні сервера як `STRIPE_WEBHOOK_SECRET`.
+- **Оплата через Plata by mono** (основна): у змінних сервера заповни `MONO_TOKEN`, `MONO_PRICE_UAH` і `PUBLIC_SERVER_URL` — адресу сервера з кроку 1. Адресу для повідомлень про оплату (`/api/mono-webhook`) сервер передає monobank сам — у кабінеті нічого вписувати не треба. Перевір покупку тестовим токеном, потім заміни на бойовий.
+- **Stripe** (лише якщо не mono) → Developers → Webhooks: endpoint `https://<сервер>/api/webhook`, події `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`. Секрет `whsec_…` встав у змінні сервера як `STRIPE_WEBHOOK_SECRET`.
 
 ## 4. Перевірка після запуску
 

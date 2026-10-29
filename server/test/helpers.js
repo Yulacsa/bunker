@@ -12,6 +12,9 @@ function fakeUser(token) {
     return m ? { id: `p${m[1]}`, email: `p${m[1]}@test.local` } : null
 }
 
+// Що сервер записав у підроблену базу (upsert / update)
+const dbWrites = []
+
 function installStubs() {
     const original = Module._load
     Module._load = function (request, ...rest) {
@@ -19,6 +22,13 @@ function installStubs() {
             return {
                 createClient: () => ({
                     auth: {
+                        // Пошук акаунта за id (webhook оплати): pN → pN@test.local
+                        admin: {
+                            getUserById: async (id) => {
+                                const m = /^p(\d+)$/.exec(id || '')
+                                return m ? { data: { user: { id, email: `p${m[1]}@test.local` } }, error: null } : { data: {}, error: new Error('not found') }
+                            },
+                        },
                         getUser: async (token) => {
                             const user = fakeUser(token)
                             return user ? { data: { user }, error: null } : { data: {}, error: new Error('bad token') }
@@ -27,7 +37,11 @@ function installStubs() {
                     // Будь-який запит до бази: порожня відповідь (нікого з преміумом, крім OWNER_EMAILS)
                     from: () => {
                         const q = {
-                            select: () => q, eq: () => q, is: () => q, limit: () => q, update: () => q, upsert: () => q,
+                            select: () => q, eq: (col, val) => { q.filters.push([col, val]); return q }, is: () => q, limit: () => q,
+                            // Записи в базу видно тестам через dbWrites
+                            update: (row) => { dbWrites.push({ op: 'update', row, filters: q.filters }); return q },
+                            upsert: (row) => { dbWrites.push({ op: 'upsert', row }); return q },
+                            filters: [],
                             maybeSingle: async () => ({ data: null, error: null }),
                             then: (ok) => ok({ data: [], error: null }),
                         }
@@ -139,4 +153,4 @@ async function castVotes(code, pairs) {
 // Кожен голосує за наступного по колу — гарантована нічия
 const cycle = (ps) => ps.map((s, i) => [s, ps[(i + 1) % ps.length]])
 
-module.exports = { startServer, stopServer, connect, closeAll, once, wait, createRoom, makeGame, readyUp, castVotes, cycle }
+module.exports = { dbWrites, startServer, stopServer, connect, closeAll, once, wait, createRoom, makeGame, readyUp, castVotes, cycle }

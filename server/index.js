@@ -33,7 +33,14 @@ if (isUnset(process.env.SUPABASE_URL) || isUnset(process.env.SUPABASE_SERVICE_RO
 const stripeConfigured = !isUnset(process.env.STRIPE_SECRET_KEY) && !isUnset(process.env.STRIPE_PRICE_ID)
 const webhookConfigured = stripeConfigured && !isUnset(process.env.STRIPE_WEBHOOK_SECRET)
 const stripe = stripeConfigured ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null
-if (!stripeConfigured) console.warn('⚠ Stripe не налаштовано (STRIPE_SECRET_KEY / STRIPE_PRICE_ID) — покупка преміуму вимкнена')
+// Plata by mono (Apple Pay / Google Pay / картка). PUBLIC_SERVER_URL — адреса сервера, куди monobank шле webhook
+const mono = require('./mono')
+const monoConfigured = mono.configured() && !isUnset(process.env.PUBLIC_SERVER_URL)
+// Яким способом приймаємо оплату: mono, якщо налаштовано, інакше Stripe (лише разом із webhook)
+const PAYMENT = monoConfigured ? 'mono' : webhookConfigured ? 'stripe' : null
+if (PAYMENT === 'mono') console.log('💳 Оплата: Plata by mono')
+else if (mono.configured()) console.warn('⚠ MONO_TOKEN є, але не заповнено PUBLIC_SERVER_URL — monobank не зможе повідомити про оплату')
+else if (!stripeConfigured) console.warn('⚠ Оплату не налаштовано (MONO_TOKEN + MONO_PRICE_UAH або Stripe) — покупка преміуму вимкнена')
 else if (!webhookConfigured) console.warn('⚠ STRIPE_WEBHOOK_SECRET не заповнено — після оплати преміум не активується автоматично')
 
 const supabaseAdmin = createClient(
@@ -129,6 +136,7 @@ async function revokeVipForPayment(paymentIntent) {
         // byPayment.error — найімовірніше, колонки payment_intent ще немає (стара база)
     }
 
+    if (!stripe) return 0 // mono: рахунок зберігаємо як payment_intent, пошук вище вже все знайшов
     const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntent, limit: 1 })
     const session = sessions.data[0]
     if (session?.client_reference_id) {
@@ -149,6 +157,7 @@ async function revokeVipForPayment(paymentIntent) {
 // Кешуємо на 10 хвилин. Без налаштованого Stripe — null (клієнт просто не показує ціну)
 let priceCache = { value: null, at: 0 }
 async function getPremiumPrice() {
+    if (PAYMENT === 'mono') return mono.price()
     if (!stripe) return null
     if (Date.now() - priceCache.at < 10 * 60 * 1000) return priceCache.value
     try {
@@ -177,6 +186,47 @@ function rateLimit({ windowMs, max }) {
 
 const app = express()
 app.use(cors({ origin: ALLOWED_ORIGINS }))
+
+// ===== WEBHOOK MONOBANK (потрібне сире тіло для перевірки підпису — ДО express.json) =====
+// monobank шле стан рахунку при кожній зміні. Довіряємо лише перевіреному підпису X-Sign
+app.post('/api/mono-webhook', express.raw({ type: '*/*', limit: '100kb' }), async (req, res) => {
+    if (!monoConfigured) return res.status(503).send('mono not configured')
+    try {
+        if (!(await mono.verifyWebhook(req.body, req.headers['x-sign']))) {
+            console.error('mono webhook: неправильний підпис')
+            return res.status(400).send('bad signature')
+        }
+        const invoice = JSON.parse(req.body.toString('utf8'))
+        const { invoiceId, status, reference: userId } = invoice
+
+        if (status === 'success') {
+            // Сума й валюта мають збігатися з ціною — інакше хтось підробив рахунок
+            if (invoice.ccy !== 980 || Number(invoice.amount) < mono.priceKop()) {
+                console.error('mono webhook: сума не збігається', invoiceId, invoice.amount)
+                return res.json({ ok: true })
+            }
+            const { data, error: userError } = await supabaseAdmin.auth.admin.getUserById(userId)
+            const email = data?.user?.email?.toLowerCase()
+            if (userError || !email) {
+                console.error('mono webhook: не знайдено акаунт', userId, userError?.message)
+                return res.status(500).send('user lookup failed') // monobank повторить
+            }
+            const error = await activateVip({ email, userId, paymentIntent: invoiceId })
+            if (error) return res.status(500).send('DB error')
+            console.log('Premium activated (mono) for:', email)
+        }
+        // Повернення грошей — забираємо преміум саме за цим рахунком
+        if (status === 'reversed') {
+            const revoked = await revokeVipForPayment(invoiceId)
+            if (revoked === null) return res.status(500).send('DB error')
+            console.log(`Premium revoked after mono refund (${revoked}) for invoice:`, invoiceId)
+        }
+        res.json({ ok: true })
+    } catch (err) {
+        console.error('mono webhook error:', err)
+        res.status(500).send('Server error')
+    }
+})
 
 // ===== STRIPE WEBHOOK (потрібен raw body — реєструємо ДО express.json) =====
 app.post('/api/webhook', express.raw({ type: 'application/json', limit: '1mb' }), async (req, res) => {
@@ -268,7 +318,7 @@ app.get('/api/me', rateLimit({ windowMs: 60 * 1000, max: 60 }), async (req, res)
 // Email беремо тільки з перевіреного токена, а не з тіла запиту
 app.post('/api/create-checkout-session', rateLimit({ windowMs: 60 * 1000, max: 10 }), async (req, res) => {
     // Без секрету webhook сервер не дізнається про оплату — гроші списались би, а преміум не ввімкнувся
-    if (!stripe || !webhookConfigured) return res.status(503).json({ error: 'Оплата поки не налаштована' })
+    if (!PAYMENT) return res.status(503).json({ error: 'Оплата поки не налаштована' })
     const auth = req.headers.authorization || ''
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
 
@@ -282,6 +332,15 @@ app.post('/api/create-checkout-session', rateLimit({ windowMs: 60 * 1000, max: 1
 
         // Хост купує преміум просто з лобі — повертаємо його назад у кімнату
         const returnTo = req.body?.returnTo === 'lobby' ? 'lobby' : 'home'
+        if (PAYMENT === 'mono') {
+            // Сторінка monobank: Apple Pay / Google Pay / картка. Після оплати — назад у гру
+            const invoice = await mono.createInvoice({
+                userId: user.id,
+                redirectUrl: `${process.env.FRONTEND_URL}/${returnTo}?payment=success`,
+                webHookUrl: `${process.env.PUBLIC_SERVER_URL.replace(/\/$/, '')}/api/mono-webhook`,
+            })
+            return res.json({ url: invoice.pageUrl })
+        }
         const session = await stripe.checkout.sessions.create({
             mode: 'payment',
             customer_email: user.email,
@@ -292,7 +351,7 @@ app.post('/api/create-checkout-session', rateLimit({ windowMs: 60 * 1000, max: 1
         })
         res.json({ url: session.url })
     } catch (err) {
-        console.error('Stripe checkout error:', err)
+        console.error('Checkout error:', err)
         res.status(500).json({ error: 'Помилка оплати' })
     }
 })
