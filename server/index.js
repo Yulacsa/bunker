@@ -2089,5 +2089,15 @@ loadRooms()
 const PORT = process.env.PORT || 3001
 server.listen(PORT, () => console.log(`Сервер запущено на порту ${PORT}`))
 
+// Telegram-бот (правила, відгуки, підтримка) — лише якщо заповнено токен від @BotFather
+if (!isUnset(process.env.TELEGRAM_BOT_TOKEN)) {
+    const { createBot } = require('./bot')
+    createBot({
+        token: process.env.TELEGRAM_BOT_TOKEN,
+        adminChatId: isUnset(process.env.TELEGRAM_ADMIN_CHAT_ID) ? null : process.env.TELEGRAM_ADMIN_CHAT_ID,
+        gameUrl: process.env.FRONTEND_URL,
+    }).start()
+}
+
 // Для автотестів: доступ до стану кімнат (у грі не використовується)
 module.exports = { rooms, server, io }
