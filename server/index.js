@@ -2096,6 +2096,7 @@ if (!isUnset(process.env.TELEGRAM_BOT_TOKEN)) {
         token: process.env.TELEGRAM_BOT_TOKEN,
         adminChatId: isUnset(process.env.TELEGRAM_ADMIN_CHAT_ID) ? null : process.env.TELEGRAM_ADMIN_CHAT_ID,
         gameUrl: process.env.FRONTEND_URL,
+        langFile: path.join(path.dirname(DATA_FILE), 'bot-langs.json'),
     }).start()
 }
 
