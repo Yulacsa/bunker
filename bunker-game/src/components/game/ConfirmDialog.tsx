@@ -1,3 +1,5 @@
+import { useT } from '../../i18n'
+
 // Вікно «Ти впевнена?» — для дій, які не можна скасувати (здатись, вийти, нове лобі)
 type Props = {
     title: string
@@ -9,7 +11,8 @@ type Props = {
     onCancel: () => void
 }
 
-export default function ConfirmDialog({ title, text, confirmLabel, cancelLabel = 'Скасувати', tone = 'normal', onConfirm, onCancel }: Props) {
+export default function ConfirmDialog({ title, text, confirmLabel, cancelLabel, tone = 'normal', onConfirm, onCancel }: Props) {
+    const t = useT()
     return (
         <div className="overlay show" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
             <div className="overlay-inner" style={{ maxWidth: '400px' }}>
@@ -21,7 +24,7 @@ export default function ConfirmDialog({ title, text, confirmLabel, cancelLabel =
                 </div>
                 <div style={{ display: 'flex', gap: '10px' }}>
                     <button className={tone === 'danger' ? 'btn red' : 'btn green'} onClick={onConfirm}>{confirmLabel}</button>
-                    <button className="btn grey" onClick={onCancel} autoFocus>{cancelLabel}</button>
+                    <button className="btn grey" onClick={onCancel} autoFocus>{cancelLabel ?? t('Скасувати')}</button>
                 </div>
             </div>
         </div>

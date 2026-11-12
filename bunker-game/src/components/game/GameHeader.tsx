@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { AbilityStats, ScreenPhase, ReadyStatus } from '../../game/data'
 import { RulesButton } from '../RulesModal'
+import LanguageSwitcher from '../LanguageSwitcher'
+import { useT } from '../../i18n'
 
 type Props = {
     roomCode: string
@@ -27,6 +29,7 @@ type Props = {
 export default function GameHeader(props: Props) {
     const { phase, amAlive, amHost, amReady, mustRevealFirst, ready } = props
     const [menuOpen, setMenuOpen] = useState(false)
+    const t = useT()
 
     const stat = (label: string, value: React.ReactNode, color?: string) => (
         <div>
@@ -38,17 +41,17 @@ export default function GameHeader(props: Props) {
 
     return (
         <div className="bunker-info">
-            {stat('Кімната', props.roomCode)}
+            {stat(t('Кімната'), props.roomCode)}
             {divider}
-            {stat('Раунд', props.round)}
+            {stat(t('Раунд'), props.round)}
             {divider}
-            {stat('Вижити має', <>{props.targetSurvivors} <span style={{ fontSize: '12px', color: 'var(--text3)' }}>з {props.totalPlayers}</span></>)}
+            {stat(t('Вижити має'), <>{props.targetSurvivors} <span style={{ fontSize: '12px', color: 'var(--text3)' }}>{t('з {n}', { n: props.totalPlayers })}</span></>)}
             {divider}
-            {stat('Живих', props.aliveCount, 'var(--green)')}
+            {stat(t('Живих'), props.aliveCount, 'var(--green)')}
             {props.abilityStats && props.abilityStats.total > 0 && (
                 <>
                     {divider}
-                    {stat('★ Здібності', <>{props.abilityStats.total - props.abilityStats.used} <span style={{ fontSize: '12px', color: 'var(--text3)' }}>ще не використано з {props.abilityStats.total}</span></>, 'var(--accent)')}
+                    {stat(t('★ Здібності'), <>{props.abilityStats.total - props.abilityStats.used} <span style={{ fontSize: '12px', color: 'var(--text3)' }}>{t('ще не використано з {n}', { n: props.abilityStats.total })}</span></>, 'var(--accent)')}
                 </>
             )}
 
@@ -61,21 +64,22 @@ export default function GameHeader(props: Props) {
                         disabled={mustRevealFirst}
                         aria-pressed={amReady}
                     >
-                        {amReady ? '✓ Готовий' : mustRevealFirst ? 'Спершу відкрий картку' : 'Готовий до голосування'}
+                        {amReady ? t('✓ Готовий') : mustRevealFirst ? t('Спершу відкрий картку') : t('Готовий до голосування')}
                         {ready && ` (${ready.readyIds.length}/${ready.needed})`}
                     </button>
                 )}
                 {!amAlive && (
                     <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)' }}>
-                        Тебе вигнано — ти спостерігаєш
+                        {t('Тебе вигнано — ти спостерігаєш')}
                     </span>
                 )}
+                <LanguageSwitcher />
                 <RulesButton onClick={props.onRules} />
                 {/* Рідкісні дії — в меню, щоб не натиснути випадково поруч із «Готовий» */}
                 <div className="more-menu">
                     <button
                         className="btn sm grey"
-                        aria-label="Інші дії"
+                        aria-label={t('Інші дії')}
                         aria-haspopup="menu"
                         aria-expanded={menuOpen}
                         onClick={() => setMenuOpen(v => !v)}
@@ -85,12 +89,12 @@ export default function GameHeader(props: Props) {
                     {menuOpen && (
                         <div className="more-menu-list" role="menu" onClick={() => setMenuOpen(false)}>
                             {phase === 'game' && amAlive && (
-                                <button role="menuitem" className="danger" onClick={props.onSurrender}>🏳 Здатись</button>
+                                <button role="menuitem" className="danger" onClick={props.onSurrender}>{t('🏳 Здатись')}</button>
                             )}
                             {amHost && (
-                                <button role="menuitem" onClick={props.onNewLobby}>↺ Нове лобі</button>
+                                <button role="menuitem" onClick={props.onNewLobby}>{t('↺ Нове лобі')}</button>
                             )}
-                            <button role="menuitem" onClick={props.onLeave}>← Вийти з гри</button>
+                            <button role="menuitem" onClick={props.onLeave}>{t('← Вийти з гри')}</button>
                         </div>
                     )}
                 </div>

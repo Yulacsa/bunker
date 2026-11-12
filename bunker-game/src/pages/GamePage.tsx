@@ -26,14 +26,17 @@ import MobileActionBar from '../components/game/MobileActionBar'
 import { getAttention } from '../lib/attention'
 import { useMarks } from '../game/notes'
 import TieDecisionPanel from '../components/game/TieDecisionPanel'
+import { useT, tNow, useDocumentLang } from '../i18n'
 
-const CHANCE_TEXT = { high: 'високі', medium: 'середні', low: 'низькі' } as const
+const CHANCE_TEXT = { high: 'високі', medium: 'середні', low: 'низькі' } as const // перекладаються через t()
 
 type Confirm = 'surrender' | 'leave' | 'newLobby' | null
 
 // Екран гри. Тут — стан партії і звʼязок із сервером; як це виглядає — у components/game/*
 export default function GamePage() {
     const navigate = useNavigate()
+    const t = useT()
+    useDocumentLang()
     const roomCode = useGameStore(s => s.roomCode)
     const disaster = useGameStore(s => s.disaster)
     const bunker = useGameStore(s => s.bunker)
@@ -181,7 +184,7 @@ export default function GamePage() {
             setTiedCandidates(payload?.tiedCandidates || [])
             setRoundResult(null) // закриваємо оверлей нічиї, якщо відкритий
             setReady(null)
-            getAttention('⚡ Голосування! — БУНКЕР')
+            getAttention(tNow('⚡ Голосування! — БУНКЕР'))
         })
 
         socket.on('READY_UPDATE', (status: ReadyStatus) => setReady(status))
@@ -206,9 +209,9 @@ export default function GamePage() {
             const aliveNow = Object.values(r.players as Record<string, Player>).filter(p => p.alive && p.connected !== false).length
             setReady({ readyIds: [], needed: Math.floor(aliveNow / 2) + 1 })
             if (r.eliminatedId && r.eliminatedId === useGameStore.getState().myId) {
-                getAttention('✗ Тебе виключили — БУНКЕР', [120, 60, 120])
+                getAttention(tNow('✗ Тебе виключили — БУНКЕР'), [120, 60, 120])
             } else if (r.gameOver) {
-                getAttention('🏁 Гру завершено — БУНКЕР')
+                getAttention(tNow('🏁 Гру завершено — БУНКЕР'))
             }
             setRoundResult({
                 tie: r.tie, tieDecision: r.tieDecision, tiedNames: r.tiedNames,
@@ -235,21 +238,22 @@ export default function GamePage() {
             setRound(r.round)
             if (r.choice === 'skip') {
                 setTiedCandidates([])
-                pushNotif('⏭ Раунд пропущено — ніхто не вибуває. Відкривайте картки далі')
+                pushNotif(tNow('⏭ Раунд пропущено — ніхто не вибуває. Відкривайте картки далі'))
             } else if (r.choice === 'revote') {
-                const between = r.tiedNames?.length ? `: лише між ${r.tiedNames.join(', ')}` : ''
-                pushNotif(`🔁 Переголосування${between}. Коли більшість готова — голосуємо`)
+                pushNotif(r.tiedNames?.length
+                    ? tNow('🔁 Переголосування: лише між {names}. Коли більшість готова — голосуємо', { names: r.tiedNames.join(', ') })
+                    : tNow('🔁 Переголосування. Коли більшість готова — голосуємо'))
             }
         })
 
         socket.on('ABILITY_STATS', (st: AbilityStats) => setAbilityStats(st))
         socket.on('OUTSIDE_NEWS', ({ text }: { text: string }) => {
             setOutsideNews(prev => [...prev, text])
-            pushNotif(`📻 Звістка ззовні: ${text}`)
+            pushNotif(tNow('📻 Звістка ззовні: {text}', { text }))
         })
-        socket.on('THREAT_REVEALED', (t: Threat) => {
-            setThreat(t)
-            pushNotif(`⚠ Загроза в бункері: ${t.text}`)
+        socket.on('THREAT_REVEALED', (th: Threat) => {
+            setThreat(th)
+            pushNotif(tNow('⚠ Загроза в бункері: {text}', { text: th.text }))
         })
         socket.on('VOTE_COUNT', (c: { voted: number; total: number }) => setVoteCount(c))
         socket.on('MY_CARDS_UPDATE', ({ myCards: mc }: { myCards: CardValues }) => setMyCards(mc))
@@ -260,11 +264,11 @@ export default function GamePage() {
         socket.on('PEEK_RESULT', (p: { targetName: string; values: Record<string, string> }) => setPeekResult(p))
         socket.on('REDIRECT_CHOICE', ({ voters }: { voters: { id: string; name: string }[] }) => {
             setRedirectChoices(voters)
-            getAttention('⏳ Твій вибір! — БУНКЕР', [200, 100, 200])
+            getAttention(tNow('⏳ Твій вибір! — БУНКЕР'), [200, 100, 200])
         })
         socket.on('REVOTE_AVAILABLE', () => {
             setRevoteAvailable(true)
-            getAttention('⏳ Твій вибір! — БУНКЕР', [200, 100, 200])
+            getAttention(tNow('⏳ Твій вибір! — БУНКЕР'), [200, 100, 200])
         })
         socket.on('REVEAL_BLOCKED', () => setIsBlockedReveal(true))
         socket.on('PLAYERS_UPDATE', (updated: Record<string, Player>) => setPlayers(updated))
@@ -325,16 +329,16 @@ export default function GamePage() {
     async function shareResult() {
         if (!roundResult?.gameOver) return
         const lines = [
-            '🏚 БУНКЕР — гра на виживання',
-            disaster ? `Катастрофа: ${disaster}` : '',
-            `У бункері: ${roundResult.survivors.join(', ')}`,
-            ...(roundResult.roundLog ?? []).map(r => `Раунд ${r.round}: вибув(-ла) ${r.eliminatedName}`),
-            roundResult.threat ? `Загроза: ${roundResult.threat}. ${roundResult.threatVerdict ? `Шанси впоратися: ${CHANCE_TEXT[roundResult.threatVerdict.chance]}` : 'Чи вистоять?'}` : '',
-            'Зіграймо разом:',
+            t('🏚 БУНКЕР — гра на виживання'),
+            disaster ? t('Катастрофа: {text}', { text: disaster }) : '',
+            t('У бункері: {names}', { names: roundResult.survivors.join(', ') }),
+            ...(roundResult.roundLog ?? []).map(r => t('Раунд {n}: вибув(-ла) {name}', { n: r.round, name: r.eliminatedName })),
+            roundResult.threat ? `${t('Загроза: {text}.', { text: roundResult.threat })} ${roundResult.threatVerdict ? t('Шанси впоратися: {chance}', { chance: t(CHANCE_TEXT[roundResult.threatVerdict.chance]) }) : t('Чи вистоять?')}` : '',
+            t('Зіграймо разом:'),
         ].filter(Boolean)
         const result = await shareOrCopy(lines.join('\n'), window.location.origin)
-        if (result === 'copied') setShareStatus('✓ Скопійовано — встав у чат')
-        else if (result === 'failed') setShareStatus('Не вдалося поділитися — спробуй ще раз')
+        if (result === 'copied') setShareStatus(t('✓ Скопійовано — встав у чат'))
+        else if (result === 'failed') setShareStatus(t('Не вдалося поділитися — спробуй ще раз'))
     }
 
     // ===== Похідні значення =====
@@ -359,25 +363,25 @@ export default function GamePage() {
 
     // Підказка «що робити зараз» — один конкретний наступний крок для мене
     function getNextStep(): string {
-        if (redirectChoices.length > 0) return 'Обери, кого виключити замість тебе — на це 30 секунд'
+        if (redirectChoices.length > 0) return t('Обери, кого виключити замість тебе — на це 30 секунд')
         if (revoteAvailable && myAbility?.id === 'veto_revote' && !myAbility.used) {
-            return 'Вирішуй: використати «Перевибори» чи прийняти виключення — на це 30 секунд'
+            return t('Вирішуй: використати «Перевибори» чи прийняти виключення — на це 30 секунд')
         }
-        if (!amAlive) return 'Тебе вигнано. Можна спостерігати й далі читати картки інших'
-        if (tieDecision) return tieDecision.myChoice ? 'Твій вибір прийнято. Чекаємо, що вирішать інші' : 'Нічия! Обери внизу, що робити далі'
+        if (!amAlive) return t('Тебе вигнано. Можна спостерігати й далі читати картки інших')
+        if (tieDecision) return tieDecision.myChoice ? t('Твій вибір прийнято. Чекаємо, що вирішать інші') : t('Нічия! Обери внизу, що робити далі')
         if (phase === 'vote') {
             const progress = voteCount ? ` (${voteCount.voted}/${voteCount.total})` : ''
-            if (voteBlocked) return `Цього раунду ти не голосуєш — тебе заблокували. Чекаємо інших${progress}`
-            if (myVote) return `Голос прийнято. Чекаємо інших${progress}`
-            if (selectedVoteTarget) return `Натисни «Підтвердити», щоб віддати голос за ${players[selectedVoteTarget]?.name ?? '…'}`
-            if (tiedCandidates.length > 0) return 'Повторне голосування: натисни на картку одного з кандидатів'
-            return 'Натисни на картку гравця, якого хочеш вигнати'
+            if (voteBlocked) return t('Цього раунду ти не голосуєш — тебе заблокували. Чекаємо інших') + progress
+            if (myVote) return t('Голос прийнято. Чекаємо інших') + progress
+            if (selectedVoteTarget) return t('Натисни «Підтвердити», щоб віддати голос за {name}', { name: players[selectedVoteTarget]?.name ?? '…' })
+            if (tiedCandidates.length > 0) return t('Повторне голосування: натисни на картку одного з кандидатів')
+            return t('Натисни на картку гравця, якого хочеш вигнати')
         }
-        if (isBlockedReveal) return 'Цього раунду тобі заблокували відкриття карт — переконуй словами'
-        if (mustRevealFirst) return 'Відкрий картку внизу, у «Мої картки», — тоді зможеш натиснути «Готовий»'
-        const readyText = ready ? ` Готові: ${ready.readyIds.length} з ${ready.needed} потрібних.` : ''
-        if (amReady) return `Ти серед готових. Голосування почнеться, коли готова більшість.${readyText}`
-        return `Обговорюйте скільки завгодно. Коли захочеш голосувати — натисни «Готовий».${readyText}`
+        if (isBlockedReveal) return t('Цього раунду тобі заблокували відкриття карт — переконуй словами')
+        if (mustRevealFirst) return t('Відкрий картку внизу, у «Мої картки», — тоді зможеш натиснути «Готовий»')
+        const readyText = ready ? ' ' + t('Готові: {n} з {needed} потрібних.', { n: ready.readyIds.length, needed: ready.needed }) : ''
+        if (amReady) return t('Ти серед готових. Голосування почнеться, коли готова більшість.') + readyText
+        return t('Обговорюйте скільки завгодно. Коли захочеш голосувати — натисни «Готовий».') + readyText
     }
 
     // Як картку гравця показувати в голосуванні
@@ -390,7 +394,7 @@ export default function GamePage() {
 
     if (!loaded) return (
         <div style={{ minHeight: '100dvh', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text3)' }}>Завантаження гри...</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text3)' }}>{t('Завантаження гри...')}</div>
         </div>
     )
 
@@ -400,9 +404,9 @@ export default function GamePage() {
 
             {confirm === 'surrender' && (
                 <ConfirmDialog
-                    title="ЗДАТИСЬ"
-                    text="Ти добровільно виходиш із гри. Усі твої картки буде розкрито."
-                    confirmLabel="Так, здаюсь"
+                    title={t('ЗДАТИСЬ')}
+                    text={t('Ти добровільно виходиш із гри. Усі твої картки буде розкрито.')}
+                    confirmLabel={t('Так, здаюсь')}
                     tone="danger"
                     onConfirm={() => { socket.emit('SURRENDER', { roomCode }); setConfirm(null) }}
                     onCancel={() => setConfirm(null)}
@@ -410,10 +414,10 @@ export default function GamePage() {
             )}
             {confirm === 'leave' && (
                 <ConfirmDialog
-                    title="ВИЙТИ З ГРИ?"
-                    text="Ти покинеш кімнату, і повернутися в цю партію вже не вийде."
-                    confirmLabel="Так, вийти"
-                    cancelLabel="Залишитись"
+                    title={t('ВИЙТИ З ГРИ?')}
+                    text={t('Ти покинеш кімнату, і повернутися в цю партію вже не вийде.')}
+                    confirmLabel={t('Так, вийти')}
+                    cancelLabel={t('Залишитись')}
                     tone="danger"
                     onConfirm={() => { setConfirm(null); leaveGame() }}
                     onCancel={() => setConfirm(null)}
@@ -421,9 +425,9 @@ export default function GamePage() {
             )}
             {confirm === 'newLobby' && (
                 <ConfirmDialog
-                    title="НОВЕ ЛОБІ"
-                    text="Зупинити гру і повернути всіх у лобі?"
-                    confirmLabel="Так"
+                    title={t('НОВЕ ЛОБІ')}
+                    text={t('Зупинити гру і повернути всіх у лобі?')}
+                    confirmLabel={t('Так')}
                     onConfirm={() => { socket.emit('RESTART_GAME', { roomCode }); setConfirm(null) }}
                     onCancel={() => setConfirm(null)}
                 />
@@ -431,7 +435,7 @@ export default function GamePage() {
 
             {disaster && (
                 <div style={{ background: 'var(--red2)', color: '#000', fontFamily: 'var(--font-mono)', fontSize: '12px', textAlign: 'center', padding: '6px', letterSpacing: '0.05em' }}>
-                    ⚠ КАТАСТРОФА: {disaster}
+                    {t('⚠ КАТАСТРОФА: {text}', { text: disaster })}
                     {disasterDesc && <div style={{ fontSize: '12px', letterSpacing: 0, marginTop: '2px', opacity: 0.85 }}>{disasterDesc}</div>}
                 </div>
             )}
@@ -440,7 +444,7 @@ export default function GamePage() {
             {bunker && <BunkerInfo bunker={bunker} />}
             {disconnected && (
                 <div role="alert" style={{ background: 'var(--surface2)', color: 'var(--text2)', fontFamily: 'var(--font-mono)', fontSize: '12px', textAlign: 'center', padding: '6px' }}>
-                    Звʼязок із сервером втрачено — перепідключаємось...
+                    {t('Звʼязок із сервером втрачено — перепідключаємось...')}
                 </div>
             )}
 
@@ -468,10 +472,10 @@ export default function GamePage() {
 
             <div className="phase-banner">
                 {screenPhase === 'tie'
-                    ? '🤝 НІЧИЯ — оберіть разом, що робити далі'
+                    ? t('🤝 НІЧИЯ — оберіть разом, що робити далі')
                     : phase === 'vote'
-                    ? `⚡ ГОЛОСУВАННЯ — кого виганяємо?${voteCount ? `  ${voteCount.voted}/${voteCount.total} проголосували` : ''}`
-                    : `Раунд ${round} — відкривайте картки`}
+                    ? t('⚡ ГОЛОСУВАННЯ — кого виганяємо?') + (voteCount ? '  ' + t('{voted}/{total} проголосували', { voted: voteCount.voted, total: voteCount.total }) : '')
+                    : t('Раунд {n} — відкривайте картки', { n: round })}
                 <div className="next-step" role="status">👉 {getNextStep()}</div>
             </div>
 
@@ -537,7 +541,7 @@ export default function GamePage() {
                                     disabled={mustRevealFirst}
                                     aria-pressed={amReady}
                                 >
-                                    {amReady ? '✓ Готовий' : mustRevealFirst ? 'Спершу відкрий картку' : 'Готовий до голосування'}
+                                    {amReady ? t('✓ Готовий') : mustRevealFirst ? t('Спершу відкрий картку') : t('Готовий до голосування')}
                                     {ready && ` (${ready.readyIds.length}/${ready.needed})`}
                                 </button>
                             </div>

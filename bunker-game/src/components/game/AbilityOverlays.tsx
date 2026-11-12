@@ -1,25 +1,27 @@
 import { useState } from 'react'
 import type { CardCategory } from '../../types'
 import { CAT_LABEL } from '../../game/data'
+import { useT } from '../../i18n'
 
 // Результат «Підглядання» — бачиш лише ти
 export function PeekOverlay({ targetName, values, onClose }: { targetName: string; values: Record<string, string>; onClose: () => void }) {
+    const t = useT()
     return (
-        <div className="overlay show" role="dialog" aria-modal="true" aria-label="Підглядання">
+        <div className="overlay show" role="dialog" aria-modal="true" aria-label={t('Підглядання')}>
             <div className="overlay-inner">
-                <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '28px', color: 'var(--accent)' }}>ПІДГЛЯДАННЯ</h2>
+                <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '28px', color: 'var(--accent)' }}>{t('ПІДГЛЯДАННЯ')}</h2>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '16px' }}>
-                    Закриті карти гравця <span style={{ color: 'var(--accent)' }}>{targetName}</span> (бачиш лише ти):
+                    {t('Закриті карти гравця')} <span style={{ color: 'var(--accent)' }}>{targetName}</span> {t('(бачиш лише ти):')}
                 </div>
                 <div className="elim-cards" style={{ marginBottom: '20px' }}>
                     {Object.entries(values).map(([cat, val]) => (
                         <div key={cat} className="elim-card">
-                            <div className="ec-cat">{CAT_LABEL[cat] ?? cat}</div>
+                            <div className="ec-cat">{t(CAT_LABEL[cat] ?? cat)}</div>
                             <div className="ec-val">{val}</div>
                         </div>
                     ))}
                 </div>
-                <button className="btn" onClick={onClose} autoFocus>Зрозуміло</button>
+                <button className="btn" onClick={onClose} autoFocus>{t('Зрозуміло')}</button>
             </div>
         </div>
     )
@@ -27,17 +29,18 @@ export function PeekOverlay({ targetName, values, onClose }: { targetName: strin
 
 // «Вето: Перенаправлення» — обрати, хто вийде замість тебе
 export function RedirectOverlay({ choices, onChoose }: { choices: { id: string; name: string }[]; onChoose: (id: string) => void }) {
+    const t = useT()
     return (
-        <div className="overlay show" role="dialog" aria-modal="true" aria-label="Вето: перенаправлення">
+        <div className="overlay show" role="dialog" aria-modal="true" aria-label={t('Вето: перенаправлення')}>
             <div className="overlay-inner">
-                <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '32px', color: 'var(--accent)' }}>ВЕТО: ПЕРЕНАПРАВЛЕННЯ</h2>
+                <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '32px', color: 'var(--accent)' }}>{t('ВЕТО: ПЕРЕНАПРАВЛЕННЯ')}</h2>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '16px', lineHeight: 1.5 }}>
-                    Декілька людей голосували за тебе — кого виключити?<br />
-                    Є 30 секунд, інакше вибір зробить випадок.
+                    {t('Декілька людей голосували за тебе — кого виключити?')}<br />
+                    {t('Є 30 секунд, інакше вибір зробить випадок.')}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {choices.map(p => (
-                        <button key={p.id} className="btn red" onClick={() => onChoose(p.id)}>{p.name ?? 'Гравець вийшов'}</button>
+                        <button key={p.id} className="btn red" onClick={() => onChoose(p.id)}>{p.name ?? t('Гравець вийшов')}</button>
                     ))}
                 </div>
             </div>
@@ -48,29 +51,30 @@ export function RedirectOverlay({ choices, onChoose }: { choices: { id: string; 
 // «Вето: Перевибори» — тебе виключили, але можна вимагати повторного голосування
 export function RevoteOverlay({ closedCategories, onUse, onDecline }: { closedCategories: CardCategory[]; onUse: (cat: CardCategory) => void; onDecline: () => void }) {
     const [choosing, setChoosing] = useState(false)
+    const t = useT()
     return (
-        <div className="overlay show" role="dialog" aria-modal="true" aria-label="Вето: перевибори">
+        <div className="overlay show" role="dialog" aria-modal="true" aria-label={t('Вето: перевибори')}>
             <div className="overlay-inner">
-                <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '36px', color: 'var(--accent)', marginBottom: '8px' }}>ВЕТО: ПЕРЕВИБОРИ</h2>
+                <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '36px', color: 'var(--accent)', marginBottom: '8px' }}>{t('ВЕТО: ПЕРЕВИБОРИ')}</h2>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '20px', lineHeight: 1.6 }}>
-                    Тебе виключили, але в тебе є здібність.<br />
-                    Відкрий одну закриту карту — і почнеться повторне голосування.<br />
-                    Є 30 секунд, інакше виключення стане остаточним.
+                    {t('Тебе виключили, але в тебе є здібність.')}<br />
+                    {t('Відкрий одну закриту карту — і почнеться повторне голосування.')}<br />
+                    {t('Є 30 секунд, інакше виключення стане остаточним.')}
                 </div>
                 {!choosing ? (
                     <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                        <button className="btn green" onClick={() => setChoosing(true)} autoFocus>Використати здібність</button>
-                        <button className="btn grey" onClick={onDecline}>Прийняти виключення</button>
+                        <button className="btn green" onClick={() => setChoosing(true)} autoFocus>{t('Використати здібність')}</button>
+                        <button className="btn grey" onClick={onDecline}>{t('Прийняти виключення')}</button>
                     </div>
                 ) : (
                     <>
-                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginBottom: '12px' }}>Яку карту відкрити?</div>
+                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginBottom: '12px' }}>{t('Яку карту відкрити?')}</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                             {closedCategories.map(cat => (
-                                <button key={cat} className="btn sm" onClick={() => onUse(cat)}>{CAT_LABEL[cat]}</button>
+                                <button key={cat} className="btn sm" onClick={() => onUse(cat)}>{t(CAT_LABEL[cat])}</button>
                             ))}
                         </div>
-                        <button className="btn sm grey" style={{ marginTop: '12px' }} onClick={() => setChoosing(false)}>Назад</button>
+                        <button className="btn sm grey" style={{ marginTop: '12px' }} onClick={() => setChoosing(false)}>{t('Назад')}</button>
                     </>
                 )}
             </div>

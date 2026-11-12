@@ -11,6 +11,7 @@ const { createClient } = require('@supabase/supabase-js')
 const { DISASTER_DESCRIPTIONS, THREATS } = require('./content')
 const { BUNKER_TRAITS, HINTS, DECKS, SENSITIVE_DISASTERS } = require('./cards')
 const { genderize, regender, cleanGender, neutralOf } = require('./gender')
+const { tr, trDeep, cleanLang, LANGS } = require('./i18n')
 const { CATEGORIES, deckFor, dealHands, pickThreat, threatVerdict, epilogue, setupOutside, outsideVerdict } = require('./deal')
 
 // ===== ПЕРЕВІРКА НАЛАШТУВАНЬ (.env) =====
@@ -280,6 +281,16 @@ app.post('/api/webhook', express.raw({ type: 'application/json', limit: '1mb' })
 // Без проксі не вмикай — інакше заголовок X-Forwarded-For можна підробити і обійти ліміт
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY))
 app.use(express.json({ limit: '10kb' }))
+// Мова відповіді: клієнт шле X-Lang (або ?lang=) — тексти помилок і довідника перекладаємо
+app.use((req, res, next) => {
+    const lang = cleanLang(req.get('X-Lang') || req.query?.lang)
+    req.lang = lang
+    if (lang !== 'uk') {
+        const json = res.json.bind(res)
+        res.json = (body) => json(trDeep(body, lang))
+    }
+    next()
+})
 
 // ===== СТАТУС ПОТОЧНОГО КОРИСТУВАЧА (VIP) =====
 // Клієнт більше не читає vip_users сам — питає сервер
@@ -294,7 +305,11 @@ app.get('/api/cards', rateLimit({ windowMs: 60 * 1000, max: 30 }), (req, res) =>
         }
         cardsDirectory = { categories, hints: HINTS }
     }
-    res.set('Cache-Control', 'public, max-age=3600').json(cardsDirectory)
+    // Мова — частина адреси (?lang=en), тож кеш браузера не змішає мови
+    const body = req.lang === 'uk' ? cardsDirectory : { ...cardsDirectory, categories: Object.fromEntries(
+        Object.entries(cardsDirectory.categories).map(([cat, list]) => [cat, list.map(c => tr(c)).sort((a, b) => a.localeCompare(b, 'en'))]),
+    ) }
+    res.set('Cache-Control', 'public, max-age=3600').json(body)
 })
 
 app.get('/health', (req, res) => {
@@ -362,6 +377,35 @@ const io = new Server(server, {
     maxHttpBufferSize: 1e4, // 10 KB на повідомлення — більше грі не потрібно
 })
 
+// ===== МОВА =====
+// Картки й події — мовою кімнати (обирає хост), помилки — мовою гравця.
+// Перекладаємо в одному місці — на виході до клієнта (i18n/index.js), тож обробники пишуть українською
+const UI_EVENTS = new Set(['JOIN_ERROR', 'ACTION_ERROR'])
+function langOfChannel(channel) {
+    const room = rooms.get(channel)
+    if (room) return room.lang
+    if (typeof channel === 'string' && channel.startsWith('player:')) {
+        const id = channel.slice('player:'.length)
+        for (const r of rooms.values()) if (r.players[id]) return r.lang
+    }
+    return 'uk'
+}
+const ioTo = io.to.bind(io)
+io.to = (channel) => {
+    const op = ioTo(channel)
+    return { emit: (event, ...args) => op.emit(event, ...args.map(a => trDeep(a, langOfChannel(channel)))) }
+}
+function translateSocketEmits(socket) {
+    const rawEmit = socket.emit.bind(socket)
+    socket.emit = (event, ...args) => {
+        let lang = socket.data.lang
+        if (!UI_EVENTS.has(event)) {
+            for (const name of socket.rooms) if (rooms.get(name)) { lang = rooms.get(name).lang; break }
+        }
+        return rawEmit(event, ...args.map(a => trDeep(a, lang)))
+    }
+}
+
 // Скільки сокетів відкрито з кожного акаунта. Ліміт подій діє на один сокет, тож без цього
 // скрипт міг би відкрити сотню підключень і обійти його (і витратити квоту Supabase).
 // 8 — із запасом для гри кількома вкладками і короткого перекриття при реконекті
@@ -383,6 +427,7 @@ io.use(async (socket, next) => {
         socket.data.userId = user.id
         socket.data.email = user.email
         socket.data.isVip = await checkVipServer(user)
+        socket.data.lang = cleanLang(socket.handshake.auth?.lang) // мова інтерфейсу гравця
         next()
     } catch (err) {
         console.error('Socket auth error:', err)
@@ -571,7 +616,7 @@ function loadRooms() {
     }
     for (const [code, saved] of Object.entries(data)) {
         if (!isValidRoomCode(code) || !saved?.players) continue
-        const room = { ...saved, blockedVoters: new Set(saved.blockedVoters || []), timers: {}, readyVoters: saved.readyVoters || {} }
+        const room = { ...saved, lang: cleanLang(saved.lang), blockedVoters: new Set(saved.blockedVoters || []), timers: {}, readyVoters: saved.readyVoters || {} }
         rooms.set(code, room)
         // Після перезапуску всі вважаються відключеними, поки не повернуться. Голоси й готовність тут
         // НЕ перераховуємо: інакше, поки гравців по одному позначали офлайн, рішення ухвалювала меншість
@@ -765,9 +810,10 @@ function resetAbilityEffects(room) {
     // blockedRevealNext залишається між раундами
 }
 
-function createRoom(roomCode, hostId, hostName, isVip, gender = 'n') {
+function createRoom(roomCode, hostId, hostName, isVip, gender = 'n', lang = 'uk') {
     const room = {
         hostId,
+        lang: cleanLang(lang), // мова карток і подій у кімнаті
         isVip,  // ліміти кімнати — за статусом того, хто її створив
         phase: 'lobby',
         players: { [hostId]: { id: hostId, name: hostName, isHost: true, alive: true, connected: true, gender: cleanGender(gender) } },
@@ -800,6 +846,7 @@ function roomInfo(roomCode, room) {
         isVip: room.isVip,
         maxPlayers: room.isVip ? VIP_MAX_PLAYERS : FREE_MAX_PLAYERS,
         phase: room.phase,
+        lang: room.lang,
     }
 }
 
@@ -1449,6 +1496,7 @@ function endGameIfTooFewAlive(roomCode, room) {
 
 io.on('connection', (socket) => {
     const me = socket.data.playerId
+    translateSocketEmits(socket)
     socket.join(playerChannel(me))
     socket.emit('WHOAMI', { playerId: me, isVip: !!socket.data.isVip })
 
@@ -1491,7 +1539,18 @@ io.on('connection', (socket) => {
     }
 
     // Код кімнати генерує сервер — так коди не повторюються
-    on('CREATE_ROOM', async ({ playerName, gender }) => {
+    // Гравець перемкнув мову інтерфейсу — помилки йому тепер цією мовою
+    on('SET_LANG', ({ lang }) => { socket.data.lang = cleanLang(lang) })
+
+    // Хост обирає мову карток кімнати (у лобі; гравці бачать зміну одразу)
+    on('SET_ROOM_LANG', ({ roomCode, lang }) => {
+        const room = getRoom(roomCode)
+        if (!room || room.hostId !== me || room.phase !== 'lobby' || !LANGS.has(lang)) return
+        room.lang = lang
+        io.to(roomCode).emit('ROOM_INFO', roomInfo(roomCode, room))
+    })
+
+    on('CREATE_ROOM', async ({ playerName, gender, lang }) => {
         const name = cleanName(playerName)
         if (!name) {
             socket.emit('JOIN_ERROR', { message: 'Введи імʼя' })
@@ -1510,7 +1569,7 @@ io.on('connection', (socket) => {
         socket.data.isVip = await checkVipServer({ id: socket.data.userId, email: socket.data.email })
         leaveOtherRooms(socket, null) // гравець може бути лише в одній кімнаті
         const roomCode = generateRoomCode()
-        const room = createRoom(roomCode, me, name, socket.data.isVip, gender)
+        const room = createRoom(roomCode, me, name, socket.data.isVip, gender, LANGS.has(lang) ? lang : socket.data.lang)
         socket.join(roomCode)
         socket.emit('ROOM_CREATED', { roomCode })
         socket.emit('ROOM_INFO', roomInfo(roomCode, room))
@@ -2101,4 +2160,4 @@ if (!isUnset(process.env.TELEGRAM_BOT_TOKEN)) {
 }
 
 // Для автотестів: доступ до стану кімнат (у грі не використовується)
-module.exports = { rooms, server, io }
+module.exports = { rooms, server, io, DISASTERS, BUNKER_AREAS, BUNKER_STAY, BUNKER_SUPPLIES, BUNKER_ROOMS, ABILITY_POOL }

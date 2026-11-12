@@ -72,6 +72,7 @@ async function startServer({ port = 0, roomsFile } = {}) {
         OWNER_EMAILS: 'vip@test.local',
         FRONTEND_URL: 'http://localhost:5173',
         PORT: String(port),
+        TELEGRAM_BOT_TOKEN: '', // справжній бот із .env у тестах не запускаємо
         ROOMS_FILE: roomsFile || path.join(os.tmpdir(), `bunker-test-rooms-${process.pid}.json`),
     })
     installStubs()
@@ -102,9 +103,9 @@ function once(socket, event, ms = 1500) {
 const openSockets = []
 
 // Підключає гравця. Повертає сокет із полем playerId або { err }
-function connect(url, token, tabId = `tab-${token}-default`) {
+function connect(url, token, tabId = `tab-${token}-default`, extraAuth = {}) {
     return new Promise((resolve) => {
-        const s = io(url, { auth: { token, tabId }, transports: ['websocket'], forceNew: true, reconnection: false })
+        const s = io(url, { auth: { token, tabId, ...extraAuth }, transports: ['websocket'], forceNew: true, reconnection: false })
         openSockets.push(s)
         s.on('WHOAMI', ({ playerId }) => { s.playerId = playerId })
         s.on('connect', () => setTimeout(() => resolve(s), 30))

@@ -4,7 +4,7 @@ export type ShareResult = 'shared' | 'copied' | 'failed'
 export async function shareOrCopy(text: string, url?: string): Promise<ShareResult> {
     if (navigator.share) {
         try {
-            await navigator.share({ title: 'БУНКЕР', text, url })
+            await navigator.share({ title: 'BUNKER', text, url })
             return 'shared'
         } catch (err) {
             // Людина просто закрила меню — це не помилка

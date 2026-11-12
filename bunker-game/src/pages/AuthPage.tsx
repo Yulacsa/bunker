@@ -5,6 +5,9 @@ import { useState, useEffect } from 'react'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import type { AuthError } from '@supabase/supabase-js'
 import PasswordInput from '../components/PasswordInput'
+import LanguageSwitcher from '../components/LanguageSwitcher'
+import { useT, tNow, useDocumentLang } from '../i18n'
+import { SUPPORT_URL } from '../lib/links'
 
 
 function isValidEmail(email: string) {
@@ -33,21 +36,21 @@ function suggestEmailFix(email: string): string | null {
 function describeEmailError(error: AuthError): string {
     console.error('Supabase auth error:', error.code, error.status, error.message)
     if (error.status === 429 || error.code === 'over_email_send_rate_limit') {
-        return 'Забагато спроб — спробуй через кілька хвилин'
+        return tNow('Забагато спроб — спробуй через кілька хвилин')
     }
     if (error.code === 'email_address_invalid' || error.code === 'validation_failed') {
-        return 'Пошта не прийняла цю адресу — перевір, чи немає помилки в email'
+        return tNow('Пошта не прийняла цю адресу — перевір, чи немає помилки в email')
     }
     if (error.code === 'email_address_not_authorized') {
-        return 'Поки що не можемо надіслати лист на цю адресу. Напиши нам у Telegram — допоможемо'
+        return tNow('Поки що не можемо надіслати лист на цю адресу. Напиши в підтримку (Telegram-бот) — допоможемо')
     }
     if (error.name === 'AuthRetryableFetchError' || !error.status) {
-        return 'Немає звʼязку з сервером — перевір інтернет'
+        return tNow('Немає звʼязку з сервером — перевір інтернет')
     }
     if (error.status >= 500) {
-        return 'Сервіс пошти зараз не відповідає — спробуй трохи пізніше'
+        return tNow('Сервіс пошти зараз не відповідає — спробуй трохи пізніше')
     }
-    return 'Не вдалося надіслати лист — спробуй ще раз'
+    return tNow('Не вдалося надіслати лист — спробуй ще раз')
 }
 
 export default function AuthPage() {
@@ -60,6 +63,8 @@ export default function AuthPage() {
     const afterLogin = safeNextPath(searchParams.get('next')) ?? '/home'
     const [errorMsg, setErrorMsg] = useState('')
     const [infoMsg, setInfoMsg] = useState('')
+    const t = useT()
+    useDocumentLang()
 
     useEffect(() => {
         // Якщо Supabase повернув із листа скидання пароля сюди (а не на /reset-password) —
@@ -80,7 +85,7 @@ export default function AuthPage() {
     const emailSuggestion = suggestEmailFix(email)
     const emailField = (
         <div className="field">
-            <label>Email</label>
+            <label>{t('Email')}</label>
             <input
                 type="email"
                 autoComplete="email"
@@ -94,7 +99,7 @@ export default function AuthPage() {
                     onClick={() => setEmail(emailSuggestion)}
                     style={{ marginTop: '6px', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)' }}
                 >
-                    Може, малося на увазі <u>{emailSuggestion}</u>? Натисни, щоб виправити
+                    {t('Може, малося на увазі')} <u>{emailSuggestion}</u>? {t('Натисни, щоб виправити')}
                 </button>
             )}
         </div>
@@ -106,7 +111,7 @@ export default function AuthPage() {
 
         const cleanEmail = email.trim().toLowerCase()
         if (!isValidEmail(cleanEmail)) {
-            setErrorMsg('Введи коректний email')
+            setErrorMsg(t('Введи коректний email'))
             return
         }
 
@@ -120,7 +125,7 @@ export default function AuthPage() {
         }
 
         // Не кажемо, чи існує акаунт з таким email — щоб не можна було перебирати чужі адреси
-        setInfoMsg('Якщо акаунт з таким email існує, ми надіслали лист із посиланням для зміни пароля. Перевір також «Спам».')
+        setInfoMsg(t('Якщо акаунт з таким email існує, ми надіслали лист із посиланням для зміни пароля. Перевір також «Спам».'))
     }
 
 
@@ -130,12 +135,12 @@ export default function AuthPage() {
         setInfoMsg('')
 
         if (!email || !password) {
-            setErrorMsg('Заповни всі поля')
+            setErrorMsg(t('Заповни всі поля'))
             return
         }
 
         if (!isValidEmail(email)) {
-            setErrorMsg('Введи коректний email')
+            setErrorMsg(t('Введи коректний email'))
             return
         }
 
@@ -147,14 +152,14 @@ export default function AuthPage() {
 
         if (error) {
             if (error.code === 'invalid_credentials' || error.message.includes('Invalid login')) {
-                setErrorMsg('Невірний email або пароль')
+                setErrorMsg(t('Невірний email або пароль'))
             } else if (error.code === 'email_not_confirmed') {
-                setErrorMsg('Email ще не підтверджено — знайди лист від нас (перевір «Спам»)')
+                setErrorMsg(t('Email ще не підтверджено — знайди лист від нас (перевір «Спам»)'))
             } else if (error.status === 429) {
-                setErrorMsg('Забагато спроб — спробуй через кілька хвилин')
+                setErrorMsg(t('Забагато спроб — спробуй через кілька хвилин'))
             } else {
                 console.error('Supabase login error:', error.code, error.status, error.message)
-                setErrorMsg('Помилка входу — перевір зʼєднання')
+                setErrorMsg(t('Помилка входу — перевір зʼєднання'))
             }
             return
         }
@@ -166,13 +171,13 @@ export default function AuthPage() {
         setErrorMsg('')
 
         if (!email || !password) {
-            setErrorMsg('Заповни всі поля')
+            setErrorMsg(t('Заповни всі поля'))
             return
         }
 
 
         if (!isValidEmail(email)) {
-            setErrorMsg('Введи коректний email')
+            setErrorMsg(t('Введи коректний email'))
             return
         }
 
@@ -183,9 +188,9 @@ export default function AuthPage() {
 
         if (error) {
             if (error.code === 'user_already_exists' || error.message.includes('already registered')) {
-                setErrorMsg('Цей email вже зареєстрований — спробуй увійти')
+                setErrorMsg(t('Цей email вже зареєстрований — спробуй увійти'))
             } else if (error.code === 'weak_password' || error.message.includes('password')) {
-                setErrorMsg('Пароль мінімум 6 символів')
+                setErrorMsg(t('Пароль мінімум 6 символів'))
             } else {
                 // Реєстрація теж надсилає лист — ті самі причини помилок, що й при скиданні пароля
                 setErrorMsg(describeEmailError(error))
@@ -196,7 +201,7 @@ export default function AuthPage() {
 
         // Увімкнене підтвердження email — сесії ще немає, тож на /home не пускаємо
         if (!data.session) {
-            setInfoMsg('Ми надіслали лист на твою пошту — підтвердь email і увійди')
+            setInfoMsg(t('Ми надіслали лист на твою пошту — підтвердь email і увійди'))
             setActiveTab('login')
             return
         }
@@ -231,14 +236,15 @@ export default function AuthPage() {
 
             <div style={{ position: 'relative', zIndex: 1, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <div className="logo-block">
-                    <h1 className="logo">БУНКЕР</h1>
-                    <p className="subtitle">гра на виживання</p>
+                    <h1 className="logo">{t('БУНКЕР')}</h1>
+                    <p className="subtitle">{t('гра на виживання')}</p>
                 </div>
 
                 <div className="card">
+                    <LanguageSwitcher />
                     {!isSupabaseConfigured && (
                         <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '12px', lineHeight: 1.5 }}>
-                            Вхід не налаштовано: заповни VITE_SUPABASE_URL і VITE_SUPABASE_ANON_KEY у bunker-game/.env.local і перезапусти npm run dev.
+                            {t('Вхід не налаштовано: заповни VITE_SUPABASE_URL і VITE_SUPABASE_ANON_KEY у bunker-game/.env.local і перезапусти npm run dev.')}
                         </p>
                     )}
                     <div className="auth-tabs">
@@ -246,13 +252,13 @@ export default function AuthPage() {
                             className={activeTab === 'login' ? 'auth-tab active' : 'auth-tab'}
                             onClick={() => setActiveTab('login')}
                         >
-                            Вхід
+                            {t('Вхід')}
                         </div>
                         <div
                             className={activeTab === 'register' ? 'auth-tab active' : 'auth-tab'}
                             onClick={() => setActiveTab('register')}
                         >
-                            Реєстрація
+                            {t('Реєстрація')}
                         </div>
                     </div>
 
@@ -260,46 +266,46 @@ export default function AuthPage() {
                         <div>
                             {emailField}
                             <div className="field">
-                                <label>Пароль</label>
+                                <label>{t('Пароль')}</label>
                                 <PasswordInput value={password} onChange={setPassword} />
                             </div>
                             {infoMsg && <p style={{ color: 'var(--accent)', fontSize: '12px', marginBottom: '8px' }}>{infoMsg}</p>}
                             {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
-                            <button className="btn full" onClick={handleLogin}>УВІЙТИ</button>
+                            <button className="btn full" onClick={handleLogin}>{t('УВІЙТИ')}</button>
                             <button
                                 type="button"
                                 onClick={() => { setActiveTab('forgot'); setErrorMsg(''); setInfoMsg('') }}
                                 style={{ display: 'block', margin: '12px auto 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
                             >
-                                Забули пароль?
+                                {t('Забули пароль?')}
                             </button>
                         </div>
                     ) : activeTab === 'forgot' ? (
                         <div>
                             <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginBottom: '14px', lineHeight: 1.6 }}>
-                                Введи email акаунта — надішлемо посилання, щоб задати новий пароль. Преміум і все інше збережуться.
+                                {t('Введи email акаунта — надішлемо посилання, щоб задати новий пароль. Преміум і все інше збережуться.')}
                             </div>
                             {emailField}
                             {infoMsg && <p style={{ color: 'var(--accent)', fontSize: '12px', marginBottom: '8px' }}>{infoMsg}</p>}
                             {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
-                            <button className="btn full" onClick={handleForgotPassword}>НАДІСЛАТИ ПОСИЛАННЯ</button>
+                            <button className="btn full" onClick={handleForgotPassword}>{t('НАДІСЛАТИ ПОСИЛАННЯ')}</button>
                             <button
                                 type="button"
                                 onClick={() => { setActiveTab('login'); setErrorMsg(''); setInfoMsg('') }}
                                 style={{ display: 'block', margin: '12px auto 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
                             >
-                                ← Назад до входу
+                                {t('← Назад до входу')}
                             </button>
                         </div>
                     ) : (
                         <div>
                             {emailField}
                             <div className="field">
-                                <label>Пароль (мін. 6 символів)</label>
+                                <label>{t('Пароль (мін. 6 символів)')}</label>
                                 <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" />
                             </div>
                             {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
-                            <button className="btn full" onClick={handleRegister}>ЗАРЕЄСТРУВАТИСЬ</button>
+                            <button className="btn full" onClick={handleRegister}>{t('ЗАРЕЄСТРУВАТИСЬ')}</button>
                         </div>
                     )}
 
@@ -313,9 +319,9 @@ export default function AuthPage() {
                         marginTop: '12px'
                     }}
                     >
-                        <a className='telegram_support' href="https://t.me/stupnitska_yulia" target="_blank" style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)' }}>
+                        <a className='telegram_support' href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)' }}>
                             <i className="bi bi-telegram" style={{ marginRight: '4px' }}></i>
-                            Є помилка? Напиши в Telegram
+                            {t('Підтримка, відгуки й правила — у Telegram-боті')}
                         </a>
                     </div>
 

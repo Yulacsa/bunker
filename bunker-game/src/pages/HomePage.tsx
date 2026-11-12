@@ -8,6 +8,10 @@ import { useGameStore } from '../store/gameStore'
 import RulesModal from '../components/RulesModal'
 import GenderPicker from '../components/GenderPicker'
 import socket from '../lib/socket'
+import LanguageSwitcher from '../components/LanguageSwitcher'
+import { useT, useDocumentLang } from '../i18n'
+
+import { SUPPORT_URL } from '../lib/links'
 
 const MAX_NAME_LENGTH = 20
 const FREE_MAX = 8 // як FREE_MAX_PLAYERS на сервері
@@ -31,6 +35,9 @@ export default function HomePage() {
     const paymentStatus = paymentParam === 'success' || paymentParam === 'cancel' ? paymentParam : null
     const [buyLoading, setBuyLoading] = useState(false)
     const [showRules, setShowRules] = useState(false)
+    const t = useT()
+    const lang = useGameStore(s => s.lang)
+    useDocumentLang()
 
     useEffect(() => {
         supabase.auth.getSession().then(({ data }) => {
@@ -65,7 +72,7 @@ export default function HomePage() {
             const url = await createCheckoutSession()
             window.location.href = url
         } catch {
-            setErrorMsg('Помилка при відкритті оплати. Спробуй ще раз.')
+            setErrorMsg(t('Помилка при відкритті оплати. Спробуй ще раз.'))
             setBuyLoading(false)
         }
     }
@@ -98,13 +105,14 @@ export default function HomePage() {
 
             <div style={{ position: 'relative', zIndex: 1, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <div className="logo-block">
-                    <h1 className="logo">БУНКЕР</h1>
-                    <p className="subtitle">гра на виживання</p>
+                    <h1 className="logo">{t('БУНКЕР')}</h1>
+                    <p className="subtitle">{t('гра на виживання')}</p>
                 </div>
                 <div className="card">
+                    <LanguageSwitcher />
                     <div className="home_card_top">
                         <div className='email_profil'> {email}</div>
-                        <input type="button" value="ВИЙТИ" onClick={() => {
+                        <input type="button" value={t('ВИЙТИ')} onClick={() => {
                             { socket.disconnect(); supabase.auth.signOut().then(() => navigate('/')) }
                         }} />
                     </div>
@@ -113,19 +121,19 @@ export default function HomePage() {
                         onClick={() => navigate('/reset-password')}
                         style={{ display: 'block', margin: '0 0 12px auto', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
                     >
-                        Змінити пароль
+                        {t('Змінити пароль')}
                     </button>
 
                     {paymentStatus === 'success' && (
                         <div style={{ background: 'rgba(200,168,75,0.12)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 14px', marginBottom: '12px', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)' }}>
                             {isVip
-                                ? '★ Оплата успішна! Преміум активовано.'
-                                : '★ Оплата успішна! Активуємо преміум — це займе до хвилини...'}
+                                ? t('★ Оплата успішна! Преміум активовано.')
+                                : t('★ Оплата успішна! Активуємо преміум — це займе до хвилини...')}
                         </div>
                     )}
                     {paymentStatus === 'cancel' && (
                         <div style={{ background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: '4px', padding: '10px 14px', marginBottom: '12px', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)' }}>
-                            Оплату скасовано.
+                            {t('Оплату скасовано.')}
                         </div>
                     )}
 
@@ -136,15 +144,15 @@ export default function HomePage() {
                             className='playName'
                             maxLength={MAX_NAME_LENGTH}
                             onChange={e => setLocalName(e.target.value)}
-                            placeholder="Введи своє імʼя"
+                            placeholder={t('Введи своє імʼя')}
                         />
-                        <GenderPicker value={gender} onChange={(g) => useGameStore.getState().setGender(g)} />
+                        {lang === 'uk' && <GenderPicker value={gender} onChange={(g) => useGameStore.getState().setGender(g)} />}
                         {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
 
                         {!showJoin ? (
-                            <input type="button" value="ПРИЄДНАТИСЬ" className='join' onClick={() => {
+                            <input type="button" value={t('ПРИЄДНАТИСЬ')} className='join' onClick={() => {
                                 if (playerName.trim() === '') {
-                                    setErrorMsg('Введи імʼя!')
+                                    setErrorMsg(t('Введи імʼя!'))
                                     return
                                 }
                                 setShowJoin(true)
@@ -153,7 +161,7 @@ export default function HomePage() {
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
                                 <input
                                     type="text"
-                                    placeholder="Код кімнати"
+                                    placeholder={t('Код кімнати')}
                                     className="playName"
                                     value={joinCode}
                                     style={{ textAlign: "center" }}
@@ -161,16 +169,16 @@ export default function HomePage() {
                                 />
                                 <input
                                     type="button"
-                                    value="УВІЙТИ"
+                                    value={t('УВІЙТИ')}
                                     className="join"
                                     onClick={() => {
                                         const code = joinCode.trim()
                                         if (code === '') {
-                                            setErrorMsg('Введи код кімнати!')
+                                            setErrorMsg(t('Введи код кімнати!'))
                                             return
                                         }
                                         if (!/^[A-Z0-9]{3,8}$/.test(code)) {
-                                            setErrorMsg('Некоректний код кімнати')
+                                            setErrorMsg(t('Некоректний код кімнати'))
                                             return
                                         }
 
@@ -186,9 +194,9 @@ export default function HomePage() {
 
 
 
-                        <input type="button" value="СТВОРИТИ КІМНАТУ" className='create_room' onClick={() => {
+                        <input type="button" value={t('СТВОРИТИ КІМНАТУ')} className='create_room' onClick={() => {
                             if (playerName.trim() === '') {
-                                setErrorMsg('Введи імʼя!')
+                                setErrorMsg(t('Введи імʼя!'))
                                 return
                             }
 
@@ -202,33 +210,33 @@ export default function HomePage() {
                     </div>
 
                     <button type="button" className="btn sm grey" style={{ width: '100%', marginTop: '12px' }} onClick={() => setShowRules(true)}>
-                        ? Як грати
+                        {t('? Як грати')}
                     </button>
                     {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
                     {/* Преміум — під кнопками гри, щоб не відволікати новачків від головного */}
                     {isVip ? (
                         <div style={{ background: 'rgba(200,168,75,0.07)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 14px', margin: '16px 0', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)' }}>
-                            ★ ПРЕМІУМ активний: кімнати до {VIP_MAX} гравців і режим здібностей
+                            {t('★ ПРЕМІУМ активний: кімнати до {n} гравців і режим здібностей', { n: VIP_MAX })}
                         </div>
                     ) : (
                         <div style={{ background: 'var(--surface2)', border: '1px solid var(--border2)', borderRadius: '4px', padding: '12px 14px', margin: '16px 0', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)' }}>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
                                 <div>
-                                    <div style={{ color: 'var(--text)', marginBottom: '4px' }}>Безкоштовно</div>
-                                    <div>до {FREE_MAX} гравців</div>
-                                    <div>усі картки, бункер, загрози</div>
-                                    <div>режим 18+</div>
+                                    <div style={{ color: 'var(--text)', marginBottom: '4px' }}>{t('Безкоштовно')}</div>
+                                    <div>{t('до {n} гравців', { n: FREE_MAX })}</div>
+                                    <div>{t('усі картки, бункер, загрози')}</div>
+                                    <div>{t('режим 18+')}</div>
                                 </div>
                                 <div>
-                                    <div style={{ color: 'var(--accent)', marginBottom: '4px' }}>★ Преміум</div>
-                                    <div>до {VIP_MAX} гравців</div>
-                                    <div>режим здібностей</div>
-                                    <div>назавжди, без підписки</div>
+                                    <div style={{ color: 'var(--accent)', marginBottom: '4px' }}>{t('★ Преміум')}</div>
+                                    <div>{t('до {n} гравців', { n: VIP_MAX })}</div>
+                                    <div>{t('режим здібностей')}</div>
+                                    <div>{t('назавжди, без підписки')}</div>
                                 </div>
                             </div>
                             <div style={{ marginBottom: '10px', color: 'var(--text3)' }}>
-                                Преміум потрібен лише тому, хто створює кімнату, — друзям платити не треба.
+                                {t('Преміум потрібен лише тому, хто створює кімнату, — друзям платити не треба.')}
                             </div>
                             <button
                                 onClick={handleBuyPremium}
@@ -240,7 +248,7 @@ export default function HomePage() {
                                     letterSpacing: '0.05em',
                                 }}
                             >
-                                {buyLoading ? 'Завантаження...' : price ? `★ Купити Преміум за ${formatPrice(price)}` : '★ Купити Преміум'}
+                                {buyLoading ? t('Завантаження...') : price ? t('★ Купити Преміум за {price}', { price: formatPrice(price) }) : t('★ Купити Преміум')}
                             </button>
                         </div>
                     )}
@@ -254,9 +262,9 @@ export default function HomePage() {
                         textAlign: 'center'
                     }}
                     >
-                        <a className='telegram_support' href="https://t.me/stupnitska_yulia" target="_blank" style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)' }}>
+                        <a className='telegram_support' href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)' }}>
                             <i className="bi bi-telegram" style={{ marginRight: '4px' }}></i>
-                            Є помилка? Напиши в Telegram
+                            {t('Підтримка, відгуки й правила — у Telegram-боті')}
                         </a>
                     </div>
 

@@ -1,4 +1,5 @@
 import type { ScreenPhase, ReadyStatus } from '../../game/data'
+import { useT } from '../../i18n'
 
 type Props = {
     phase: ScreenPhase
@@ -21,11 +22,12 @@ function scrollToActions() {
 // На компʼютері прихована (див. .mobile-bar в index.css)
 export default function MobileActionBar(props: Props) {
     const { phase, amReady, mustRevealFirst, ready, hasVoted, voteBlocked, selectedName } = props
+    const t = useT()
 
     return (
-        <nav className="mobile-bar" aria-label="Головні дії">
+        <nav className="mobile-bar" aria-label={t('Головні дії')}>
             <button type="button" className="btn sm grey" onClick={scrollToActions}>
-                {phase === 'vote' ? '🗳 Голосування' : '🃏 Мої картки'}
+                {phase === 'vote' ? t('🗳 Голосування') : t('🃏 Мої картки')}
             </button>
 
             {phase === 'game' && (
@@ -35,20 +37,20 @@ export default function MobileActionBar(props: Props) {
                     onClick={mustRevealFirst ? scrollToActions : props.onToggleReady}
                     aria-pressed={amReady}
                 >
-                    {amReady ? '✓ Готовий' : mustRevealFirst ? 'Відкрий картку' : 'Готовий'}
+                    {amReady ? t('✓ Готовий') : mustRevealFirst ? t('Відкрий картку') : t('Готовий')}
                     {ready && ` ${ready.readyIds.length}/${ready.needed}`}
                 </button>
             )}
 
-            {phase === 'tie' && <span className="mobile-bar-note">Нічия — обери, що далі</span>}
+            {phase === 'tie' && <span className="mobile-bar-note">{t('Нічия — обери, що далі')}</span>}
 
             {phase === 'vote' && (
                 voteBlocked || hasVoted ? (
-                    <span className="mobile-bar-note">{voteBlocked ? 'Цього раунду ти не голосуєш' : '✓ Голос прийнято'}</span>
+                    <span className="mobile-bar-note">{voteBlocked ? t('Цього раунду ти не голосуєш') : t('✓ Голос прийнято')}</span>
                 ) : selectedName ? (
-                    <button type="button" className="btn red" onClick={props.onConfirmVote}>Вигнати: {selectedName}</button>
+                    <button type="button" className="btn red" onClick={props.onConfirmVote}>{t('Вигнати:')} {selectedName}</button>
                 ) : (
-                    <span className="mobile-bar-note">Торкнись картки гравця</span>
+                    <span className="mobile-bar-note">{t('Торкнись картки гравця')}</span>
                 )
             )}
         </nav>

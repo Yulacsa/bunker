@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+// label — український текст; показується через t() (переклад у i18n/en.json)
 // Особисті позначки про інших гравців — бачиш лише ти, зберігаються в цьому браузері
 export type NoteMark = 'ally' | 'doubt' | 'suspect' | null
 

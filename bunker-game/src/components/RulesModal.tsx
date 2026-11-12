@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import CardsDirectory from './CardsDirectory'
+import { useT } from '../i18n'
+import { SUPPORT_URL } from '../lib/links'
 
-// Короткі правила гри. Тексти — масивом, щоб легко правити разом зі змінами правил на сервері
+// Короткі правила гри (переклад кожного рядка — у i18n/en.json). Тексти — масивом, щоб легко правити разом зі змінами правил на сервері
 const SECTIONS: { title: string; lines: string[] }[] = [
     {
         title: '🎯 Мета',
@@ -77,6 +79,7 @@ const SECTIONS: { title: string; lines: string[] }[] = [
 
 export default function RulesModal({ onClose }: { onClose: () => void }) {
     const [showDirectory, setShowDirectory] = useState(false)
+    const t = useT()
     // Escape закриває вікно (але спершу — довідник, якщо він відкритий)
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !showDirectory) onClose() }
@@ -89,18 +92,19 @@ export default function RulesModal({ onClose }: { onClose: () => void }) {
     return (
         <div className="overlay show" role="dialog" aria-modal="true" aria-labelledby="rules-title" onClick={onClose}>
             <div className="overlay-inner" style={{ maxWidth: '560px', textAlign: 'left' }} onClick={(e) => e.stopPropagation()}>
-                <h2 id="rules-title" style={{ fontFamily: 'var(--font-title)', fontSize: '32px', color: 'var(--accent)', marginBottom: '14px' }}>ЯК ГРАТИ</h2>
+                <h2 id="rules-title" style={{ fontFamily: 'var(--font-title)', fontSize: '32px', color: 'var(--accent)', marginBottom: '14px' }}>{t('ЯК ГРАТИ')}</h2>
                 {SECTIONS.map(section => (
                     <section key={section.title} style={{ marginBottom: '14px', width: '100%' }}>
-                        <h3 style={{ fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--text)', marginBottom: '6px' }}>{section.title}</h3>
+                        <h3 style={{ fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--text)', marginBottom: '6px' }}>{t(section.title)}</h3>
                         {section.lines.map((text, i) => (
-                            <p key={i} style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', lineHeight: 1.55, marginBottom: '4px' }}>{text}</p>
+                            <p key={i} style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', lineHeight: 1.55, marginBottom: '4px' }}>{t(text)}</p>
                         ))}
                     </section>
                 ))}
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', width: '100%' }}>
-                    <button className="btn grey" onClick={() => setShowDirectory(true)}>📖 Довідник карток</button>
-                    <button className="btn" onClick={onClose}>Зрозуміло</button>
+                    <button className="btn grey" onClick={() => setShowDirectory(true)}>{t('📖 Довідник карток')}</button>
+                    <a className="btn grey" href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>{t('🆘 Підтримка')}</a>
+                    <button className="btn" onClick={onClose}>{t('Зрозуміло')}</button>
                 </div>
             </div>
         </div>
@@ -109,8 +113,9 @@ export default function RulesModal({ onClose }: { onClose: () => void }) {
 
 // Кнопка «?» — відкриває правила будь-де
 export function RulesButton({ onClick }: { onClick: () => void }) {
+    const t = useT()
     return (
-        <button type="button" className="btn sm grey" onClick={onClick} aria-label="Як грати — правила" title="Як грати">
+        <button type="button" className="btn sm grey" onClick={onClick} aria-label={t('Як грати — правила')} title={t('Як грати')}>
             ?
         </button>
     )

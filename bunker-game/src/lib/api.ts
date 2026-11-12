@@ -1,4 +1,9 @@
 import supabase from './supabase'
+import { useGameStore } from '../store/gameStore'
+import { tNow } from '../i18n'
+
+// Сервер перекладає помилки мовою гравця
+const langHeader = () => ({ 'X-Lang': useGameStore.getState().lang })
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 
@@ -14,7 +19,7 @@ export async function getMe(): Promise<MeInfo> {
     if (!session) return empty
     try {
         const res = await fetch(`${API_URL}/api/me`, {
-            headers: { Authorization: `Bearer ${session.access_token}` },
+            headers: { Authorization: `Bearer ${session.access_token}`, ...langHeader() },
         })
         if (!res.ok) return empty
         const data = await res.json()
@@ -30,7 +35,7 @@ export async function getVipStatus(): Promise<boolean> {
 
 // 14900 + 'uah' → «149 ₴»
 export function formatPrice(price: Price): string {
-    return new Intl.NumberFormat('uk-UA', {
+    return new Intl.NumberFormat(useGameStore.getState().lang === 'en' ? 'en-US' : 'uk-UA', {
         style: 'currency',
         currency: price.currency.toUpperCase(),
         maximumFractionDigits: price.amount % 100 === 0 ? 0 : 2,
@@ -41,31 +46,33 @@ export function formatPrice(price: Price): string {
 // returnTo: 'lobby' — після оплати хост повертається у свою кімнату
 export async function createCheckoutSession(returnTo: 'home' | 'lobby' = 'home'): Promise<string> {
     const { data: { session } } = await supabase.auth.getSession()
-    if (!session) throw new Error('Потрібно увійти в акаунт')
+    if (!session) throw new Error(tNow('Потрібно увійти в акаунт'))
 
     const res = await fetch(`${API_URL}/api/create-checkout-session`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
+            ...langHeader(),
             Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({ returnTo }),
     })
     const data = await res.json()
-    if (!res.ok) throw new Error(data.error || 'Помилка оплати')
+    if (!res.ok) throw new Error(data.error || tNow('Помилка оплати'))
     return data.url
 }
 
 // Довідник карток (для новачків): усі звичайні картки з поясненнями, без тегів сили
 export type CardsDirectory = { categories: Record<string, string[]>; hints: Record<string, string> }
-let directoryCache: Promise<CardsDirectory> | null = null
+const directoryCache: Record<string, Promise<CardsDirectory> | null> = {}
 export function getCardsDirectory(): Promise<CardsDirectory> {
-    if (!directoryCache) {
-        directoryCache = fetch(`${API_URL}/api/cards`).then(r => {
-            if (!r.ok) throw new Error('Не вдалося завантажити довідник')
+    const lang = useGameStore.getState().lang
+    if (!directoryCache[lang]) {
+        directoryCache[lang] = fetch(`${API_URL}/api/cards?lang=${lang}`).then(r => {
+            if (!r.ok) throw new Error(tNow('Не вдалося завантажити довідник'))
             return r.json()
         })
-        directoryCache.catch(() => { directoryCache = null })
+        directoryCache[lang]!.catch(() => { directoryCache[lang] = null })
     }
-    return directoryCache
+    return directoryCache[lang]!
 }

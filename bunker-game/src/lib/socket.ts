@@ -67,7 +67,7 @@ const socket = io(SOCKET_URL, {
     // Сервер пускає тільки залогінених — передаємо свіжий токен при кожному підключенні
     auth: (cb) => {
         Promise.all([supabase.auth.getSession(), tabIdReady]).then(([{ data }, id]) => {
-            cb({ token: data.session?.access_token ?? '', tabId: id })
+            cb({ token: data.session?.access_token ?? '', tabId: id, lang: useGameStore.getState().lang })
         })
     },
 })

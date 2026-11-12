@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import 'bootstrap-icons/font/bootstrap-icons.css'
+import { useT } from '../i18n'
 
 type Props = {
     value: string
@@ -11,6 +12,7 @@ type Props = {
 // Поле пароля з кнопкою-оком: можна подивитися, що ввела, і перевірити, чи без помилок
 export default function PasswordInput({ value, onChange, autoComplete = 'current-password', placeholder = '••••••••' }: Props) {
     const [visible, setVisible] = useState(false)
+    const t = useT()
 
     return (
         <div style={{ position: 'relative', display: 'flex' }}>
@@ -25,8 +27,8 @@ export default function PasswordInput({ value, onChange, autoComplete = 'current
             <button
                 type="button"
                 onClick={() => setVisible(v => !v)}
-                aria-label={visible ? 'Сховати пароль' : 'Показати пароль'}
-                title={visible ? 'Сховати пароль' : 'Показати пароль'}
+                aria-label={visible ? t('Сховати пароль') : t('Показати пароль')}
+                title={visible ? t('Сховати пароль') : t('Показати пароль')}
                 style={{
                     position: 'absolute', right: 0, top: 0, bottom: 0, width: '44px',
                     background: 'none', border: 'none', cursor: 'pointer',

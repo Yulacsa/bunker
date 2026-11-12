@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import supabase from '../lib/supabase'
 import PasswordInput from '../components/PasswordInput'
+import { useT, useDocumentLang } from '../i18n'
 
 const MIN_PASSWORD_LENGTH = 6
 
@@ -21,6 +22,8 @@ export default function ResetPasswordPage() {
     const [confirm, setConfirm] = useState('')
     const [errorMsg, setErrorMsg] = useState('')
     const [saving, setSaving] = useState(false)
+    const t = useT()
+    useDocumentLang()
 
     useEffect(() => {
         if (linkHasError()) return
@@ -48,11 +51,11 @@ export default function ResetPasswordPage() {
     async function handleSave() {
         setErrorMsg('')
         if (password.length < MIN_PASSWORD_LENGTH) {
-            setErrorMsg(`Пароль мінімум ${MIN_PASSWORD_LENGTH} символів`)
+            setErrorMsg(t('Пароль мінімум {n} символів', { n: MIN_PASSWORD_LENGTH }))
             return
         }
         if (password !== confirm) {
-            setErrorMsg('Паролі не збігаються')
+            setErrorMsg(t('Паролі не збігаються'))
             return
         }
 
@@ -62,13 +65,13 @@ export default function ResetPasswordPage() {
 
         if (error) {
             if (error.code === 'same_password') {
-                setErrorMsg('Новий пароль має відрізнятися від старого')
+                setErrorMsg(t('Новий пароль має відрізнятися від старого'))
             } else if (error.code === 'weak_password') {
-                setErrorMsg('Пароль занадто простий — спробуй довший')
+                setErrorMsg(t('Пароль занадто простий — спробуй довший'))
             } else if (error.status === 401 || error.code === 'session_not_found') {
                 setStatus('invalid')
             } else {
-                setErrorMsg('Не вдалося змінити пароль — перевір зʼєднання')
+                setErrorMsg(t('Не вдалося змінити пароль — перевір зʼєднання'))
             }
             return
         }
@@ -79,39 +82,39 @@ export default function ResetPasswordPage() {
     return (
         <div className="screen">
             <div className="logo-block">
-                <h1 className="logo">БУНКЕР</h1>
-                <p className="subtitle">новий пароль</p>
+                <h1 className="logo">{t('БУНКЕР')}</h1>
+                <p className="subtitle">{t('новий пароль')}</p>
             </div>
 
             <div className="card">
                 {status === 'checking' && (
                     <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', textAlign: 'center' }}>
-                        Перевіряємо посилання...
+                        {t('Перевіряємо посилання...')}
                     </div>
                 )}
 
                 {status === 'invalid' && (
                     <div>
                         <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '14px', lineHeight: 1.6 }}>
-                            Посилання недійсне або застаріло. Запроси новий лист на сторінці входу.
+                            {t('Посилання недійсне або застаріло. Запроси новий лист на сторінці входу.')}
                         </p>
-                        <button className="btn full" onClick={() => navigate('/')}>ДО ВХОДУ</button>
+                        <button className="btn full" onClick={() => navigate('/')}>{t('ДО ВХОДУ')}</button>
                     </div>
                 )}
 
                 {status === 'ready' && (
                     <div>
                         <div className="field">
-                            <label>Новий пароль (мін. {MIN_PASSWORD_LENGTH} символів)</label>
+                            <label>{t('Новий пароль (мін. {n} символів)', { n: MIN_PASSWORD_LENGTH })}</label>
                             <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" />
                         </div>
                         <div className="field">
-                            <label>Повтори пароль</label>
+                            <label>{t('Повтори пароль')}</label>
                             <PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" />
                         </div>
                         {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
                         <button className="btn full" onClick={handleSave} disabled={saving}>
-                            {saving ? 'ЗБЕРІГАЄМО...' : 'ЗБЕРЕГТИ ПАРОЛЬ'}
+                            {saving ? t('ЗБЕРІГАЄМО...') : t('ЗБЕРЕГТИ ПАРОЛЬ')}
                         </button>
                     </div>
                 )}
@@ -119,9 +122,9 @@ export default function ResetPasswordPage() {
                 {status === 'done' && (
                     <div>
                         <p style={{ color: 'var(--accent)', fontSize: '12px', marginBottom: '14px', lineHeight: 1.6 }}>
-                            Пароль змінено. Твій акаунт і преміум на місці.
+                            {t('Пароль змінено. Твій акаунт і преміум на місці.')}
                         </p>
-                        <button className="btn full" onClick={() => navigate('/home')}>ДО ГРИ</button>
+                        <button className="btn full" onClick={() => navigate('/home')}>{t('ДО ГРИ')}</button>
                     </div>
                 )}
             </div>

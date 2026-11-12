@@ -1,4 +1,5 @@
 import type { Gender } from '../store/gameStore'
+import { useT } from '../i18n'
 
 const OPTIONS: { value: Gender; label: string; example: string }[] = [
     { value: 'm', label: 'Він', example: 'Пережив катастрофу' },
@@ -9,10 +10,11 @@ const OPTIONS: { value: Gender; label: string; example: string }[] = [
 // Як писати картки про гравця: «Пережив» / «Пережила» / «Пережив(-ла)»
 export default function GenderPicker({ value, onChange }: { value: Gender; onChange: (g: Gender) => void }) {
     const current = OPTIONS.find(o => o.value === value) ?? OPTIONS[2]
+    const t = useT()
     return (
         <div style={{ width: '100%', marginBottom: '10px' }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', marginBottom: '6px' }}>У картках пиши про мене:</div>
-            <div role="radiogroup" aria-label="Рід у картках" style={{ display: 'flex', gap: '6px' }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', marginBottom: '6px' }}>{t('У картках пиши про мене:')}</div>
+            <div role="radiogroup" aria-label={t('Рід у картках')} style={{ display: 'flex', gap: '6px' }}>
                 {OPTIONS.map(o => (
                     <button
                         key={o.value}
@@ -23,11 +25,11 @@ export default function GenderPicker({ value, onChange }: { value: Gender; onCha
                         style={{ flex: 1, width: 'auto' }}
                         onClick={() => onChange(o.value)}
                     >
-                        {o.label}
+                        {t(o.label)}
                     </button>
                 ))}
             </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', marginTop: '4px' }}>Наприклад: «{current.example}»</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', marginTop: '4px' }}>{t('Наприклад:')} «{current.example}»</div>
         </div>
     )
 }

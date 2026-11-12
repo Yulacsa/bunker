@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useGameStore } from '../store/gameStore'
+import type { Lang } from '../store/gameStore'
 import socket from '../lib/socket'
 import { inviteLink, shareOrCopy } from '../lib/share'
 import RulesModal, { RulesButton } from '../components/RulesModal'
 import GenderPicker from '../components/GenderPicker'
+import LanguageSwitcher from '../components/LanguageSwitcher'
 import type { Gender } from '../store/gameStore'
 import { createCheckoutSession, getMe, formatPrice } from '../lib/api'
 import type { Price } from '../lib/api'
 import type { Bunker, Player } from '../types'
+import { useT, tNow, useDocumentLang } from '../i18n'
 
 const FREE_MAX = 8 // ліміт безкоштовної кімнати до відповіді сервера (ROOM_INFO)
 const MIN_PLAYERS = 4
 
-type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string }
+type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string; lang?: Lang }
 
 // Перемикач налаштувань кімнати (здібності, 18+) з коротким поясненням.
 // Справжня кнопка з role="switch" — працює з клавіатури й екранним читачем
@@ -50,6 +53,8 @@ function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (value: 
 
 export default function LobbyPage() {
     const navigate = useNavigate()
+    const t = useT()
+    useDocumentLang()
     const roomCode = useGameStore(s => s.roomCode)
     const isHostStore = useGameStore(s => s.isHost)
     const gender = useGameStore(s => s.gender)
@@ -59,6 +64,8 @@ export default function LobbyPage() {
     // Ліміти кімнати визначає сервер (за VIP того, хто її створив)
     const [roomIsVip, setRoomIsVip] = useState(false)
     const [maxPlayers, setMaxPlayers] = useState(FREE_MAX) // ліміт кімнати від сервера
+    // Мова карток у кімнаті — обирає хост (за замовчуванням — мова його інтерфейсу)
+    const [roomLang, setRoomLang] = useState<Lang>(() => useGameStore.getState().lang)
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
     const [adultContent, setAdultContent] = useState(false)
     const [gentle, setGentle] = useState(false) // «Без болючих тем»
@@ -86,11 +93,11 @@ export default function LobbyPage() {
         // При кожному (пере)підключенні: створюємо кімнату або повертаємось у свою
         const handleConnect = () => {
             setDisconnected(false)
-            const { roomCode: code, playerName: name, isHost } = useGameStore.getState()
+            const { roomCode: code, playerName: name, isHost, gender: g, lang } = useGameStore.getState()
             if (code) {
-                socket.emit('JOIN_ROOM', { roomCode: code, playerName: name, gender: useGameStore.getState().gender })
+                socket.emit('JOIN_ROOM', { roomCode: code, playerName: name, gender: g })
             } else if (isHost) {
-                socket.emit('CREATE_ROOM', { playerName: name, gender: useGameStore.getState().gender })
+                socket.emit('CREATE_ROOM', { playerName: name, gender: g, lang })
             }
         }
 
@@ -98,8 +105,8 @@ export default function LobbyPage() {
         socket.on('disconnect', () => setDisconnected(true))
         socket.on('connect_error', (err: Error) => setErrorMsg(
             err.message === 'too_many_connections'
-                ? 'Забагато відкритих вкладок гри — закрий зайві й онови сторінку'
-                : 'Не вдалося підключитися до сервера'
+                ? tNow('Забагато відкритих вкладок гри — закрий зайві й онови сторінку')
+                : tNow('Не вдалося підключитися до сервера')
         ))
         if (socket.connected) handleConnect()
         else socket.connect()
@@ -114,6 +121,7 @@ export default function LobbyPage() {
         socket.on('ROOM_INFO', (info: RoomInfo) => {
             setRoomIsVip(info.isVip)
             setMaxPlayers(info.maxPlayers)
+            if (info.lang) setRoomLang(info.lang)
             // Гра вже йде (наприклад, оновили сторінку лобі) — одразу в гру
             if (info.phase !== 'lobby') navigate('/game')
         })
@@ -160,9 +168,9 @@ export default function LobbyPage() {
 
     // Посилання-запрошення: на телефоні — меню «Поділитися», на компʼютері — копія в буфер
     async function invite() {
-        const result = await shareOrCopy(`Заходь грати в БУНКЕР! Кімната ${roomCode}`, inviteLink(roomCode))
-        if (result === 'copied') setInviteStatus('✓ Посилання скопійовано — встав його в чат')
-        else if (result === 'failed') setInviteStatus(`Скопіюй вручну: ${inviteLink(roomCode)}`)
+        const result = await shareOrCopy(t('Заходь грати в БУНКЕР! Кімната {code}', { code: roomCode }), inviteLink(roomCode))
+        if (result === 'copied') setInviteStatus(t('✓ Посилання скопійовано — встав його в чат'))
+        else if (result === 'failed') setInviteStatus(t('Скопіюй вручну: {link}', { link: inviteLink(roomCode) }))
     }
 
     function leaveRoom() {
@@ -214,9 +222,14 @@ export default function LobbyPage() {
             socket.emit('GOING_TO_PAY', { roomCode })
             window.location.href = await createCheckoutSession('lobby')
         } catch (err) {
-            setErrorMsg(err instanceof Error ? err.message : 'Помилка оплати')
+            setErrorMsg(err instanceof Error ? err.message : t('Помилка оплати'))
             setBuying(false)
         }
+    }
+
+    function chooseRoomLang(lang: Lang) {
+        setRoomLang(lang)
+        socket.emit('SET_ROOM_LANG', { roomCode, lang })
     }
 
     const missing = Math.max(0, MIN_PLAYERS - playerList.length)
@@ -227,36 +240,57 @@ export default function LobbyPage() {
 
             <div className="lobby-wrap">
                 <header className="lobby-top">
-                    <div className="lobby-logo">БУНКЕР</div>
+                    <div className="lobby-logo">{t('БУНКЕР')}</div>
                     <div className="lobby-top-actions">
+                        <LanguageSwitcher />
                         <RulesButton onClick={() => setShowRules(true)} />
-                        <button className="btn sm grey" onClick={leaveRoom}>← Вийти</button>
+                        <button className="btn sm grey" onClick={leaveRoom}>{t('← Вийти')}</button>
                     </div>
                 </header>
 
                 <section className="lobby-card lobby-code">
-                    <div className="lobby-label">Код кімнати</div>
+                    <div className="lobby-label">{t('Код кімнати')}</div>
                     <div className="lobby-code-value">{roomCode || '…'}</div>
-                    {roomCode && <button className="btn sm" onClick={invite}>🔗 Запросити друзів</button>}
+                    {roomCode && <button className="btn sm" onClick={invite}>{t('🔗 Запросити друзів')}</button>}
                     <div className="lobby-hint" role="status">
-                        {inviteStatus || 'Надішли посилання в чат — друзі потраплять одразу в кімнату'}
+                        {inviteStatus || t('Надішли посилання в чат — друзі потраплять одразу в кімнату')}
                     </div>
                     <div className={`lobby-badge${roomIsVip ? ' vip' : ''}`}>
-                        {roomIsVip ? `★ Преміум-кімната · до ${maxPlayers} гравців` : `Безкоштовна кімната · до ${maxPlayers} гравців`}
+                        {roomIsVip ? t('★ Преміум-кімната · до {n} гравців', { n: maxPlayers }) : t('Безкоштовна кімната · до {n} гравців', { n: maxPlayers })}
                     </div>
                 </section>
 
-                {/* Рід у картках можна змінити до початку гри — сервер оновить його при повторному вході */}
+                {/* Мова карток і подій: обирає хост, решта бачить, якою мовою буде гра */}
                 <section className="lobby-card">
-                    <GenderPicker value={gender} onChange={(g: Gender) => {
-                        useGameStore.getState().setGender(g)
-                        if (roomCode) socket.emit('JOIN_ROOM', { roomCode, playerName: useGameStore.getState().playerName, gender: g })
-                    }} />
+                    <div className="lobby-label" style={{ marginBottom: '8px' }}>{t('Мова карток')}</div>
+                    {amHost ? (
+                        <div className="lang-switch" role="group" aria-label={t('Мова карток')}>
+                            {(['uk', 'en'] as Lang[]).map(l => (
+                                <button key={l} type="button" className={`lang-btn wide${roomLang === l ? ' active' : ''}`} aria-pressed={roomLang === l} onClick={() => chooseRoomLang(l)}>
+                                    {l === 'uk' ? '🇺🇦 Українська' : '🇬🇧 English'}
+                                </button>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="lobby-hint">{roomLang === 'uk' ? '🇺🇦 Українська' : '🇬🇧 English'}</div>
+                    )}
+                    <div className="lobby-hint" style={{ marginTop: '6px' }}>{t('Картки, катастрофа й події будуть цією мовою. Кнопки кожен перемикає собі сам (UA / EN угорі).')}</div>
                 </section>
+
+                {/* Рід у картках можна змінити до початку гри — сервер оновить його при повторному вході.
+                    В англійській рід не потрібен: картки однакові для всіх */}
+                {roomLang === 'uk' && (
+                    <section className="lobby-card">
+                        <GenderPicker value={gender} onChange={(g: Gender) => {
+                            useGameStore.getState().setGender(g)
+                            if (roomCode) socket.emit('JOIN_ROOM', { roomCode, playerName: useGameStore.getState().playerName, gender: g })
+                        }} />
+                    </section>
+                )}
 
                 <section className="lobby-section">
                     <div className="lobby-section-head">
-                        <span className="lobby-label">Гравці</span>
+                        <span className="lobby-label">{t('Гравці')}</span>
                         <span className="lobby-count">{playerList.length} / {limitLabel}</span>
                     </div>
                     <div className="players-grid">
@@ -266,7 +300,7 @@ export default function LobbyPage() {
                                 return (
                                     <div key={i} className="player-slot">
                                         <div className="slot-num">{i + 1}</div>
-                                        <div className="slot-name empty">вільно</div>
+                                        <div className="slot-name empty">{t('вільно')}</div>
                                     </div>
                                 )
                             }
@@ -274,8 +308,8 @@ export default function LobbyPage() {
                                 <div key={p.id} className={`player-slot filled${p.id === myId ? ' me' : ''}`}>
                                     <div className="slot-num">{i + 1}</div>
                                     <div className="slot-name">{p.name}{p.isHost ? ' 👑' : ''}</div>
-                                    {p.connected === false && <div className="slot-you" style={{ color: 'var(--text3)' }}>відключився</div>}
-                                    {p.id === myId && <div className="slot-you">це ти</div>}
+                                    {p.connected === false && <div className="slot-you" style={{ color: 'var(--text3)' }}>{t('відключився')}</div>}
+                                    {p.id === myId && <div className="slot-you">{t('це ти')}</div>}
                                 </div>
                             )
                         })}
@@ -284,15 +318,15 @@ export default function LobbyPage() {
 
                 {amHost && (
                     <section className="lobby-card">
-                        <div className="lobby-label" style={{ marginBottom: '8px' }}>Налаштування гри</div>
+                        <div className="lobby-label" style={{ marginBottom: '8px' }}>{t('Налаштування гри')}</div>
                         <div className="lobby-settings">
                             {roomIsVip ? (
-                                <Toggle on={abilitiesEnabled} onChange={setAbilitiesEnabled} label="★ Режим здібностей" hint="Кільком гравцям дістанеться таємна спецкарта" />
+                                <Toggle on={abilitiesEnabled} onChange={setAbilitiesEnabled} label={t('★ Режим здібностей')} hint={t('Кільком гравцям дістанеться таємна спецкарта')} />
                             ) : (
-                                <div className="lobby-hint" style={{ padding: '4px 0' }}>★ Режим здібностей — лише в преміум-кімнаті</div>
+                                <div className="lobby-hint" style={{ padding: '4px 0' }}>{t('★ Режим здібностей — лише в преміум-кімнаті')}</div>
                             )}
-                            <Toggle on={adultContent} onChange={setAdultContent} label="Карти 18+" hint="Дорослі карти й важкі теми: насильство, наркотики, алкоголь" />
-                            <Toggle on={gentle} onChange={setGentle} label="Без болючих тем" hint="Без карток про війну, протези й смерть близьких" />
+                            <Toggle on={adultContent} onChange={setAdultContent} label={t('Карти 18+')} hint={t('Дорослі карти й важкі теми: насильство, наркотики, алкоголь')} />
+                            <Toggle on={gentle} onChange={setGentle} label={t('Без болючих тем')} hint={t('Без карток про війну, протези й смерть близьких')} />
                         </div>
                     </section>
                 )}
@@ -302,23 +336,23 @@ export default function LobbyPage() {
                         {payment === 'success' ? (
                             refreshGaveUp ? (
                                 <>
-                                    <div>Оплата ще не підтвердилась — так буває, якщо платіжна система затримується.</div>
+                                    <div>{t('Оплата ще не підтвердилась — так буває, якщо платіжна система затримується.')}</div>
                                     <button className="btn sm" style={{ marginTop: '6px' }} onClick={() => { setRefreshGaveUp(false); setRefreshRound(r => r + 1) }}>
-                                        Перевірити ще раз
+                                        {t('Перевірити ще раз')}
                                     </button>
                                 </>
                             ) : (
-                                <div style={{ color: 'var(--accent)' }}>Оплата пройшла — розширюємо кімнату, зачекай кілька секунд…</div>
+                                <div style={{ color: 'var(--accent)' }}>{t('Оплата пройшла — розширюємо кімнату, зачекай кілька секунд…')}</div>
                             )
                         ) : (
                             <>
-                                {fullAttempt && <div style={{ color: 'var(--text)' }}>{fullAttempt} хотів(-ла) зайти, але місць немає</div>}
-                                {payment === 'cancel' && <div>Оплату скасовано — кімната лишилась безкоштовною</div>}
-                                <div>★ Преміум розширить кімнату до 30 гравців і відкриє режим здібностей</div>
+                                {fullAttempt && <div style={{ color: 'var(--text)' }}>{t('{name} хотів(-ла) зайти, але місць немає', { name: fullAttempt })}</div>}
+                                {payment === 'cancel' && <div>{t('Оплату скасовано — кімната лишилась безкоштовною')}</div>}
+                                <div>{t('★ Преміум розширить кімнату до 30 гравців і відкриє режим здібностей')}</div>
                                 <button className="btn sm" style={{ marginTop: '6px' }} onClick={expandRoom} disabled={buying}>
-                                    {buying ? 'Відкриваємо оплату…' : `Розширити кімнату${price ? ` — ${formatPrice(price)}` : ''}`}
+                                    {buying ? t('Відкриваємо оплату…') : price ? t('Розширити кімнату — {price}', { price: formatPrice(price) }) : t('Розширити кімнату')}
                                 </button>
-                                <div style={{ color: 'var(--text3)', marginTop: '4px' }}>Гравці зачекають у лобі, поки ти оплачуєш</div>
+                                <div style={{ color: 'var(--text3)', marginTop: '4px' }}>{t('Гравці зачекають у лобі, поки ти оплачуєш')}</div>
                             </>
                         )}
                     </div>
@@ -326,7 +360,7 @@ export default function LobbyPage() {
 
                 {(errorMsg || disconnected) && (
                     <div role="alert" className="lobby-hint" style={{ color: 'var(--red2)', textAlign: 'center' }}>
-                        {disconnected ? 'Звʼязок із сервером втрачено — перепідключаємось...' : errorMsg}
+                        {disconnected ? t('Звʼязок із сервером втрачено — перепідключаємось...') : errorMsg}
                     </div>
                 )}
 
@@ -338,14 +372,14 @@ export default function LobbyPage() {
                                 disabled={missing > 0}
                                 onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false, adultContent, gentle })}
                             >
-                                Почати гру
+                                {t('Почати гру')}
                             </button>
                             <div className="lobby-hint">
-                                {missing > 0 ? `Ще потрібно гравців: ${missing} (мінімум ${MIN_PLAYERS})` : 'Усі на місці? Тоді починай!'}
+                                {missing > 0 ? t('Ще потрібно гравців: {n} (мінімум {min})', { n: missing, min: MIN_PLAYERS }) : t('Усі на місці? Тоді починай!')}
                             </div>
                         </>
                     ) : (
-                        <div className="lobby-hint">Чекаємо, поки хост почне гру…</div>
+                        <div className="lobby-hint">{t('Чекаємо, поки хост почне гру…')}</div>
                     )}
                 </div>
             </div>

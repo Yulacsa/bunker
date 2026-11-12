@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { AbilityCard, CardCategory, Player } from '../../types'
 import { CATEGORIES, CAT_LABEL } from '../../game/data'
 import type { RevealedCards } from '../../game/data'
+import { useT } from '../../i18n'
+import type { TFunction } from '../../i18n'
 
 // Що надсилаємо на сервер при застосуванні
 export type AbilityUse = { targetId?: string; target2Id?: string; category?: CardCategory }
@@ -26,21 +28,22 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
     const [target1, setTarget1] = useState('')
     const [category, setCategory] = useState<CardCategory | ''>('')
     const [confirm, setConfirm] = useState<(AbilityUse & { label: string }) | null>(null)
+    const t = useT()
 
     const title = (
         <h3 style={{ fontFamily: 'var(--font-title)', fontSize: 'clamp(13px,3vw,18px)', color: 'var(--accent)', marginBottom: '10px', letterSpacing: '0.05em' }}>
-            ЗДІБНІСТЬ
+            {t('ЗДІБНІСТЬ')}
         </h3>
     )
     const wrap = (children: React.ReactNode) => (
         <div style={{ marginTop: '16px', borderTop: '1px solid var(--border)', paddingTop: '14px' }}>{title}{children}</div>
     )
 
-    if (!ability) return wrap(<div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)' }}>У тебе немає карти здібності</div>)
+    if (!ability) return wrap(<div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)' }}>{t('У тебе немає карти здібності')}</div>)
     if (ability.used) {
         return wrap(
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', border: '1px solid var(--border2)', borderRadius: '4px', padding: '10px' }}>
-                ✓ Здібність вже використана
+                {t('✓ Здібність вже використана')}
             </div>
         )
     }
@@ -58,7 +61,7 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
         if (!ability) return
         const name = players[targetId]?.name ?? ''
         if (ability.id === 'chain_reveal') {
-            setConfirm({ targetId, category: category as CardCategory, label: `${name} (${CAT_LABEL[category]})` })
+            setConfirm({ targetId, category: category as CardCategory, label: `${name} (${t(CAT_LABEL[category])})` })
         } else if (ability.target === 'player_category') {
             setTarget1(targetId)
             setStep('select_category')
@@ -67,7 +70,7 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
                 setTarget1(targetId)
                 setStep('select_two_p2')
             } else {
-                setConfirm({ targetId: target1, target2Id: targetId, label: `${players[target1]?.name} і ${name}` })
+                setConfirm({ targetId: target1, target2Id: targetId, label: t('{a} і {b}', { a: players[target1]?.name ?? '', b: name }) })
             }
         } else {
             setConfirm({ targetId, label: name })
@@ -80,18 +83,18 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
             setStep('select_player')
             return
         }
-        setConfirm({ targetId: target1, category: cat, label: `${players[target1]?.name} (${CAT_LABEL[cat]})` })
+        setConfirm({ targetId: target1, category: cat, label: `${players[target1]?.name} (${t(CAT_LABEL[cat])})` })
     }
 
     if (confirm) {
         return wrap(
             <div style={{ background: 'var(--surface2)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '14px' }}>
                 <div style={{ ...hint, lineHeight: 1.5 }}>
-                    Застосувати <span style={{ color: 'var(--accent)' }}>{ability.name}</span> на <span style={{ color: 'var(--accent)' }}>{confirm.label}</span>?
+                    {t('Застосувати')} <span style={{ color: 'var(--accent)' }}>{ability.name}</span> {t('на')} <span style={{ color: 'var(--accent)' }}>{confirm.label}</span>?
                 </div>
                 <div className="action-row">
-                    <button className="btn sm green" onClick={() => onUse({ targetId: confirm.targetId, target2Id: confirm.target2Id, category: confirm.category })} autoFocus>Підтвердити</button>
-                    <button className="btn sm grey" onClick={() => setConfirm(null)}>Назад</button>
+                    <button className="btn sm green" onClick={() => onUse({ targetId: confirm.targetId, target2Id: confirm.target2Id, category: confirm.category })} autoFocus>{t('Підтвердити')}</button>
+                    <button className="btn sm grey" onClick={() => setConfirm(null)}>{t('Назад')}</button>
                 </div>
             </div>
         )
@@ -106,8 +109,8 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
                 style={{ width: '100%', background: 'var(--surface2)', border: '2px solid var(--accent)', borderRadius: '6px', padding: '20px 14px', cursor: 'pointer', textAlign: 'center', color: 'inherit', font: 'inherit' }}
             >
                 <div style={{ fontFamily: 'var(--font-title)', fontSize: '42px', color: 'var(--accent)', lineHeight: 1 }}>★</div>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginTop: '8px' }}>ЗДІБНІСТЬ</div>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', marginTop: '4px' }}>натисни, щоб відкрити</div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginTop: '8px' }}>{t('ЗДІБНІСТЬ')}</div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', marginTop: '4px' }}>{t('натисни, щоб відкрити')}</div>
             </button>
         )
     }
@@ -118,10 +121,10 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '6px' }}>{ability.category}</div>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '16px', color: 'var(--accent)', marginBottom: '10px', fontWeight: 'bold' }}>{ability.name}</div>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '18px', lineHeight: 1.6 }}>{ability.desc}</div>
-                <div style={{ ...hint, color: 'var(--text3)' }}>{targetHint(ability)}</div>
+                <div style={{ ...hint, color: 'var(--text3)' }}>{targetHint(ability, t)}</div>
                 <div className="action-row">
-                    {ability.timing === 'game' && <button className="btn sm" onClick={start}>★ Застосувати</button>}
-                    <button className="btn sm grey" onClick={() => setStep('idle')}>Назад</button>
+                    {ability.timing === 'game' && <button className="btn sm" onClick={start}>{t('★ Застосувати')}</button>}
+                    <button className="btn sm grey" onClick={() => setStep('idle')}>{t('Назад')}</button>
                 </div>
             </div>
         )
@@ -131,14 +134,14 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
         const cats = ability.id === 'chain_reveal' ? myRevealedThisRound : CATEGORIES.filter(cat => !revealedCards[myId]?.[cat])
         return wrap(
             <div>
-                <div style={hint}>{ability.id === 'chain_reveal' ? 'Яку свою картку передати гравцю?' : 'Обери категорію для обміну:'}</div>
-                {ability.id === 'chain_reveal' && cats.length === 0 && <div style={hint}>Спочатку відкрий свою картку цього раунду</div>}
+                <div style={hint}>{ability.id === 'chain_reveal' ? t('Яку свою картку передати гравцю?') : t('Обери категорію для обміну:')}</div>
+                {ability.id === 'chain_reveal' && cats.length === 0 && <div style={hint}>{t('Спочатку відкрий свою картку цього раунду')}</div>}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                     {cats.map(cat => (
-                        <button key={cat} className="btn sm" onClick={() => pickCategory(cat)}>{CAT_LABEL[cat]}</button>
+                        <button key={cat} className="btn sm" onClick={() => pickCategory(cat)}>{t(CAT_LABEL[cat])}</button>
                     ))}
                 </div>
-                <button className="btn sm grey" style={{ marginTop: '8px' }} onClick={() => setStep(ability.id === 'chain_reveal' ? 'viewing' : 'select_player')}>Назад</button>
+                <button className="btn sm grey" style={{ marginTop: '8px' }} onClick={() => setStep(ability.id === 'chain_reveal' ? 'viewing' : 'select_player')}>{t('Назад')}</button>
             </div>
         )
     }
@@ -154,13 +157,13 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
         <div>
             <div style={hint}>
                 {step === 'select_two_p2'
-                    ? `Перший: ${players[target1]?.name} — обери другого:`
+                    ? t('Перший: {name} — обери другого:', { name: players[target1]?.name ?? '' })
                     : ability.id === 'chain_reveal'
-                        ? `Кому відкрити ${CAT_LABEL[category]}?`
-                        : 'Обери гравця:'}
+                        ? t('Кому відкрити {cat}?', { cat: category ? t(CAT_LABEL[category]) : '' })
+                        : t('Обери гравця:')}
             </div>
             {available.length === 0 ? (
-                <div style={{ ...hint, color: 'var(--text3)' }}>Немає гравців, на яких це можна застосувати</div>
+                <div style={{ ...hint, color: 'var(--text3)' }}>{t('Немає гравців, на яких це можна застосувати')}</div>
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     {available.map(p => (
@@ -171,18 +174,18 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
             <button className="btn sm grey" style={{ marginTop: '8px' }} onClick={() => {
                 if (ability.id === 'chain_reveal') { setCategory(''); setStep('select_category') }
                 else setStep('viewing')
-            }}>Назад</button>
+            }}>{t('Назад')}</button>
         </div>
     )
 }
 
 // Коротко: на кого діє і коли (пояснення для новачків)
-function targetHint(ability: AbilityCard): string {
-    if (ability.timing === 'post_elimination') return 'Спрацює автоматично, якщо тебе виключать голосуванням'
+function targetHint(ability: AbilityCard, t: TFunction): string {
+    if (ability.timing === 'post_elimination') return t('Спрацює автоматично, якщо тебе виключать голосуванням')
     switch (ability.target) {
-        case 'none': return 'Діє на тебе самого — натисни «Застосувати» до початку голосування (під час голосування вже пізно)'
-        case 'player': return 'Діє на одного гравця, якого ти обереш'
-        case 'player_category': return 'Обираєш гравця і категорію картки'
-        case 'two_players': return 'Діє на двох гравців, яких ти обереш'
+        case 'none': return t('Діє на тебе самого — натисни «Застосувати» до початку голосування (під час голосування вже пізно)')
+        case 'player': return t('Діє на одного гравця, якого ти обереш')
+        case 'player_category': return t('Обираєш гравця і категорію картки')
+        case 'two_players': return t('Діє на двох гравців, яких ти обереш')
     }
 }
