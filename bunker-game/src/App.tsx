@@ -8,6 +8,7 @@ const LobbyPage = lazy(() => import('./pages/LobbyPage'))
 const GamePage = lazy(() => import('./pages/GamePage'))
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
 const JoinPage = lazy(() => import('./pages/JoinPage'))
+const LegalPage = lazy(() => import('./pages/LegalPage'))
 
 function App() {
   return (
@@ -20,6 +21,7 @@ function App() {
           <Route path="/game" element={<GamePage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/join/:code" element={<JoinPage />} />
+          <Route path="/legal/:doc" element={<LegalPage />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

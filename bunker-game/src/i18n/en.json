@@ -4,7 +4,6 @@
   "тебе запросили в гру": "you've been invited to a game",
   "Створити кімнату": "Create room",
   "Гравців: {n}": "Players: {n}",
-
   "Вік": "Age",
   "Професія": "Profession",
   "Здоровʼя": "Health",
@@ -16,7 +15,6 @@
   "високі": "high",
   "середні": "medium",
   "низькі": "low",
-
   "ВИЙТИ": "SIGN OUT",
   "Змінити пароль": "Change password",
   "★ Оплата успішна! Преміум активовано.": "★ Payment successful! Premium is active.",
@@ -45,13 +43,11 @@
   "★ Купити Преміум": "★ Buy Premium",
   "Помилка при відкритті оплати. Спробуй ще раз.": "Couldn't open the payment page. Please try again.",
   "Підтримка, відгуки й правила — у Telegram-боті": "Support, reviews and rules — in our Telegram bot",
-
   "Твоє імʼя в грі": "Your name in the game",
   "УВІЙТИ В КІМНАТУ": "ENTER THE ROOM",
   "Посилання некоректне — попроси друга надіслати його ще раз.": "This link is invalid — ask your friend to send it again.",
   "На головну": "Home",
   "Кімната": "Room",
-
   "Email": "Email",
   "Може, малося на увазі": "Did you mean",
   "Натисни, щоб виправити": "Tap to fix it",
@@ -82,7 +78,6 @@
   "Ми надіслали лист на твою пошту — підтвердь email і увійди": "We've sent you an email — confirm your address and sign in",
   "Сховати пароль": "Hide password",
   "Показати пароль": "Show password",
-
   "новий пароль": "new password",
   "Перевіряємо посилання...": "Checking the link...",
   "Посилання недійсне або застаріло. Запроси новий лист на сторінці входу.": "The link is invalid or has expired. Request a new email on the sign-in page.",
@@ -98,11 +93,9 @@
   "Новий пароль має відрізнятися від старого": "The new password must be different from the old one",
   "Пароль занадто простий — спробуй довший": "The password is too simple — try a longer one",
   "Не вдалося змінити пароль — перевір зʼєднання": "Couldn't change the password — check your connection",
-
   "Потрібно увійти в акаунт": "You need to sign in",
   "Помилка оплати": "Payment error",
   "Не вдалося завантажити довідник": "Couldn't load the card guide",
-
   "Забагато відкритих вкладок гри — закрий зайві й онови сторінку": "Too many game tabs open — close the extra ones and reload the page",
   "Не вдалося підключитися до сервера": "Couldn't connect to the server",
   "Заходь грати в БУНКЕР! Кімната {code}": "Come play BUNKER! Room {code}",
@@ -144,7 +137,6 @@
   "Ще потрібно гравців: {n} (мінімум {min})": "Players still needed: {n} (minimum {min})",
   "Усі на місці? Тоді починай!": "Everyone here? Then let's start!",
   "Чекаємо, поки хост почне гру…": "Waiting for the host to start the game…",
-
   "У картках пиши про мене:": "In the cards, write about me as:",
   "Рід у картках": "Grammatical gender in cards",
   "Він": "He",
@@ -154,7 +146,6 @@
   "Пережила катастрофу": "Пережила катастрофу",
   "Пережив(-ла) катастрофу": "Пережив(-ла) катастрофу",
   "Наприклад:": "For example:",
-
   "⚡ Голосування! — БУНКЕР": "⚡ Voting! — BUNKER",
   "✗ Тебе виключили — БУНКЕР": "✗ You were voted out — BUNKER",
   "🏁 Гру завершено — БУНКЕР": "🏁 Game over — BUNKER",
@@ -208,7 +199,6 @@
   "✓ Готовий": "✓ Ready",
   "Спершу відкрий картку": "Reveal a card first",
   "Готовий до голосування": "Ready to vote",
-
   "Раунд": "Round",
   "Вижити має": "Must survive",
   "з {n}": "of {n}",
@@ -220,7 +210,6 @@
   "🏳 Здатись": "🏳 Surrender",
   "↺ Нове лобі": "↺ New lobby",
   "← Вийти з гри": "← Leave the game",
-
   "Головні дії": "Main actions",
   "🗳 Голосування": "🗳 Voting",
   "🃏 Мої картки": "🃏 My cards",
@@ -231,7 +220,6 @@
   "✓ Голос прийнято": "✓ Vote accepted",
   "Вигнати:": "Vote out:",
   "Торкнись картки гравця": "Tap a player's card",
-
   "МОЇ КАРТКИ": "MY CARDS",
   "✗ Цього раунду ти не можеш відкривати картки (заблоковано)": "✗ You can't reveal cards this round (blocked)",
   "★ Цього раунду відкрий 1–2 картки — після цього можна натиснути «Готовий»": "★ Reveal 1–2 cards this round — then you can press \"Ready\"",
@@ -244,7 +232,6 @@
   "відкриття заблоковано": "reveals blocked",
   "ліміт цього раунду": "this round's limit",
   "натисни, щоб розкрити": "tap to reveal",
-
   "Голосувати проти: {name}": "Vote against: {name}",
   "ТИ": "YOU",
   "✗ поза грою": "✗ out of the game",
@@ -256,20 +243,17 @@
   "🔒 ще {n} закрита": "🔒 {n} more hidden",
   "🔒 ще {n} закриті": "🔒 {n} more hidden",
   "🔒 ще {n} закритих": "🔒 {n} more hidden",
-
   "Позначка: {label}": "Mark: {label}",
   "{label} (бачиш лише ти)": "{label} (only you can see it)",
   "Потрібен у бункері": "Needed in the bunker",
   "Сумнів": "Not sure",
   "Не потрібен": "Not needed",
-
   "ГОЛОСУВАННЯ": "VOTING",
   "✗ Тебе заблоковано — цього раунду ти не голосуєш": "✗ You're blocked — you don't vote this round",
   "✓ Голос зараховано — чекаємо інших...": "✓ Vote counted — waiting for the others...",
   "Підтвердити": "Confirm",
   "Назад": "Back",
   "Натисни на картку гравця вгорі, щоб проголосувати": "Tap a player's card above to vote",
-
   "Що робимо з нічиєю": "What do we do about the tie",
   "НІЧИЯ — ЩО РОБИМО?": "TIE — WHAT DO WE DO?",
   "Кандидати:": "Candidates:",
@@ -281,7 +265,6 @@
   "Випадково вибуває один із кандидатів": "One of the candidates is out at random",
   "Обрали {n} з {total}. Вирішує більшість; якщо порівну — переголосування.": "{n} of {total} have chosen. The majority decides; if it's even — a revote.",
   "Можна передумати, поки рішення не ухвалене.": "You can change your mind until the decision is made.",
-
   "🏚 БУНКЕР": "🏚 BUNKER",
   "Площа": "Area",
   "Сидіти": "Stay",
@@ -296,7 +279,6 @@
   "Що таке «{value}»?": "What is \"{value}\"?",
   "Пояснення": "Explanation",
   "Скасувати": "Cancel",
-
   "ЗДІБНІСТЬ": "ABILITY",
   "У тебе немає карти здібності": "You don't have an ability card",
   "✓ Здібність вже використана": "✓ Ability already used",
@@ -317,7 +299,6 @@
   "Діє на одного гравця, якого ти обереш": "Works on one player of your choice",
   "Обираєш гравця і категорію картки": "You pick a player and a card category",
   "Діє на двох гравців, яких ти обереш": "Works on two players of your choice",
-
   "Підглядання": "Peek",
   "ПІДГЛЯДАННЯ": "PEEK",
   "Закриті карти гравця": "Hidden cards of",
@@ -336,7 +317,6 @@
   "Використати здібність": "Use the ability",
   "Прийняти виключення": "Accept being voted out",
   "Яку карту відкрити?": "Which card do you reveal?",
-
   "— Хто за кого голосував —": "— Who voted for whom —",
   "— Здібності раунду —": "— Abilities this round —",
   "Результат раунду": "Round result",
@@ -375,14 +355,12 @@
   "— так і не використана": "— never used",
   "★ У виключеного гравця є здібність — перевибори можливі": "★ The voted-out player has an ability — a revote is possible",
   "Продовжити": "Continue",
-
   "ДОВІДНИК КАРТОК": "CARD GUIDE",
   "Пошук: наприклад, «страх» чи «лікар»": "Search: for example, \"fear\" or \"doctor\"",
   "Пошук картки": "Search cards",
   "Завантаження…": "Loading…",
   "Нічого не знайдено": "Nothing found",
   "Закрити": "Close",
-
   "ЯК ГРАТИ": "HOW TO PLAY",
   "📖 Довідник карток": "📖 Card guide",
   "🆘 Підтримка": "🆘 Support",
@@ -401,7 +379,6 @@
   "Кожен відкриває 1–2 картки (у маленьких іграх — 2, у великих — 1).": "Everyone reveals 1–2 cards (2 in small games, 1 in big ones).",
   "Обговорюйте скільки завгодно — часу ніхто не обмежує.": "Discuss as long as you like — nobody limits your time.",
   "Відкрив(-ла) картку → натисни «Готовий». Коли готова більшість живих, починається голосування.": "Revealed a card → press \"Ready\". When most players still in the game are ready, the vote begins.",
-  "🗳 Голосування": "🗳 Voting",
   "Натисни на картку гравця, якого хочеш вигнати, і підтверди. Хто набрав найбільше голосів — вибуває, його картки відкриваються всім.": "Tap the card of the player you want to vote out and confirm. Whoever gets the most votes is out, and their cards are revealed to everyone.",
   "Нічия → усі разом обирають: переголосувати між кандидатами, пропустити раунд (лише раз за гру) або кинути жереб. Вирішує більшість, а якщо порівну — переголосування.": "A tie → everyone decides together: revote between the candidates, skip the round (once per game) or draw lots. The majority decides, and if it's even — a revote.",
   "🏚 Бункер і загроза": "🏚 The bunker and the threat",
@@ -409,7 +386,6 @@
   "У бункера є особливість — вона теж може стати аргументом «за» чи «проти».": "The bunker has a special feature — it can also become an argument for or against.",
   "На середині гри відкривається загроза в бункері — новий привід для суперечок.": "Halfway through the game, a threat inside the bunker is revealed — a new reason to argue.",
   "Наприкінці гра порахує, хто з тих, хто вижив, допоможе із загрозою, а хто завадить (фобії теж рахуються), і оцінить шанси.": "At the end, the game works out which survivors will help with the threat and who will get in the way (phobias count too), and rates your chances.",
-  "📻 Зовнішній світ": "📻 The outside world",
   "Посеред гри приходять звістки ззовні. Може, там є інші люди, а може, це луна чи пастка — правду покаже фінал.": "News from outside arrives mid-game. Maybe there are other people out there, or maybe it's an echo or a trap — the ending will show the truth.",
   "Радист, рація, карта, знання мов раптом стають важливими: кого брати, щоб шукати інших?": "A radio operator, a walkie-talkie, a map, languages suddenly matter: who do you take to search for others?",
   "🃏 Як грати слабкою карткою": "🃏 How to play a weak card",
@@ -421,5 +397,16 @@
   "Деякі здібності видно всім одразу, таємні — розкриваються після раунду.": "Some abilities are visible to everyone right away; secret ones are revealed after the round.",
   "Застосувати здібність можна лише під час обговорення — коли почалось голосування, вже пізно (крім «Вето: Перевибори», що спрацьовує саме).": "You can only use an ability during the discussion — once the vote starts it's too late (except \"Veto: Revote\", which triggers by itself).",
   "🟢 Позначки": "🟢 Marks",
-  "На картці гравця можна поставити позначку: 🟢 потрібен у бункері, 🟡 сумнів, 🔴 не потрібен. Її бачиш лише ти.": "You can put a mark on a player's card: 🟢 needed in the bunker, 🟡 not sure, 🔴 not needed. Only you can see it."
+  "На картці гравця можна поставити позначку: 🟢 потрібен у бункері, 🟡 сумнів, 🔴 не потрібен. Її бачиш лише ти.": "You can put a mark on a player's card: 🟢 needed in the bunker, 🟡 not sure, 🔴 not needed. Only you can see it.",
+  "← Назад": "← Back",
+  "Документи": "Documents",
+  "Публічна оферта": "Terms of sale (public offer)",
+  "Політика конфіденційності": "Privacy policy",
+  "Повернення коштів": "Refunds",
+  "Контакти": "Contacts",
+  "Юридично чинна версія документів — українською. Нижче — оригінальний текст.": "The legally binding version of these documents is in Ukrainian. The original text is below.",
+  "Оплачуючи, ти погоджуєшся з": "By paying, you agree to the",
+  "умовами оферти": "terms of sale",
+  "і": "and",
+  "правилами повернення": "refund rules"
 }

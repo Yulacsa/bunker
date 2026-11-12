@@ -316,6 +316,11 @@ app.get('/health', (req, res) => {
     res.json({ ok: true, rooms: rooms.size })
 })
 
+// Ціна преміуму — публічно (для оферти й сторінки контактів, без входу в акаунт)
+app.get('/api/price', rateLimit({ windowMs: 60 * 1000, max: 60 }), async (req, res) => {
+    res.set('Cache-Control', 'public, max-age=600').json({ price: await getPremiumPrice(), payment: PAYMENT })
+})
+
 app.get('/api/me', rateLimit({ windowMs: 60 * 1000, max: 60 }), async (req, res) => {
     const auth = req.headers.authorization || ''
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''

@@ -9,6 +9,7 @@ import RulesModal from '../components/RulesModal'
 import GenderPicker from '../components/GenderPicker'
 import socket from '../lib/socket'
 import LanguageSwitcher from '../components/LanguageSwitcher'
+import LegalLinks, { PaymentTerms } from '../components/LegalLinks'
 import { useT, useDocumentLang } from '../i18n'
 
 import { SUPPORT_URL } from '../lib/links'
@@ -250,6 +251,7 @@ export default function HomePage() {
                             >
                                 {buyLoading ? t('Завантаження...') : price ? t('★ Купити Преміум за {price}', { price: formatPrice(price) }) : t('★ Купити Преміум')}
                             </button>
+                            <PaymentTerms />
                         </div>
                     )}
 
@@ -267,6 +269,7 @@ export default function HomePage() {
                             {t('Підтримка, відгуки й правила — у Telegram-боті')}
                         </a>
                     </div>
+                    <LegalLinks />
 
 
                 </div>

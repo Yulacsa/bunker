@@ -6,6 +6,7 @@ import 'bootstrap-icons/font/bootstrap-icons.css'
 import type { AuthError } from '@supabase/supabase-js'
 import PasswordInput from '../components/PasswordInput'
 import LanguageSwitcher from '../components/LanguageSwitcher'
+import LegalLinks from '../components/LegalLinks'
 import { useT, tNow, useDocumentLang } from '../i18n'
 import { SUPPORT_URL } from '../lib/links'
 
@@ -324,6 +325,7 @@ export default function AuthPage() {
                             {t('Підтримка, відгуки й правила — у Telegram-боті')}
                         </a>
                     </div>
+                    <LegalLinks />
 
                 </div>
 

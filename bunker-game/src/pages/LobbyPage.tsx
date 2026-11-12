@@ -7,6 +7,7 @@ import { inviteLink, shareOrCopy } from '../lib/share'
 import RulesModal, { RulesButton } from '../components/RulesModal'
 import GenderPicker from '../components/GenderPicker'
 import LanguageSwitcher from '../components/LanguageSwitcher'
+import { PaymentTerms } from '../components/LegalLinks'
 import type { Gender } from '../store/gameStore'
 import { createCheckoutSession, getMe, formatPrice } from '../lib/api'
 import type { Price } from '../lib/api'
@@ -353,6 +354,7 @@ export default function LobbyPage() {
                                     {buying ? t('Відкриваємо оплату…') : price ? t('Розширити кімнату — {price}', { price: formatPrice(price) }) : t('Розширити кімнату')}
                                 </button>
                                 <div style={{ color: 'var(--text3)', marginTop: '4px' }}>{t('Гравці зачекають у лобі, поки ти оплачуєш')}</div>
+                                <PaymentTerms />
                             </>
                         )}
                     </div>

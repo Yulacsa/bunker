@@ -143,7 +143,8 @@ test('сайт: у кожного тексту інтерфейсу є англ�
     const files = []
     ;(function walk(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.tsx?$/.test(f)) files.push(p) } })(src)
     const missingKeys = new Set()
-    for (const f of files) {
+    // Юридичні тексти (src/legal) — свідомо лише українською: чинна версія одна
+    for (const f of files.filter(p => !p.includes(path.join('src', 'legal')))) {
         const code = fs.readFileSync(f, 'utf8')
         let m
         // t('…') / tNow('…') і рядки в даних, що показуються через t(): label/hint/title/example, рядки правил
