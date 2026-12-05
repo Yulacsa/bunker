@@ -57,11 +57,12 @@ type Props = {
     onClose: () => void
     onPlayAgain: () => void
     onShare: () => void
+    onShareImage: () => void
     onHome: () => void
 }
 
 // Оверлей після голосування: кінець гри / нічия / хто вибуває
-export default function RoundResultOverlay({ result, revoteAvailable, amHost, shareStatus, onClose, onPlayAgain, onShare, onHome }: Props) {
+export default function RoundResultOverlay({ result, revoteAvailable, amHost, shareStatus, onClose, onPlayAgain, onShare, onShareImage, onHome }: Props) {
     const t = useT()
     return (
         <div className="overlay show" role="dialog" aria-modal="true" aria-label={t('Результат раунду')}>
@@ -206,6 +207,7 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, sh
                         )}
                         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                             {amHost && <button className="btn green" onClick={onPlayAgain}>{t('Грати знову')}</button>}
+                            <button className="btn" onClick={onShareImage}>{t('🖼 Картинка для Stories')}</button>
                             <button className="btn" onClick={onShare}>{t('📤 Поділитися результатом')}</button>
                             <button className="btn grey" onClick={onHome}>{t('На головну')}</button>
                         </div>

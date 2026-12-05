@@ -27,6 +27,7 @@ import { getAttention } from '../lib/attention'
 import { useMarks } from '../game/notes'
 import TieDecisionPanel from '../components/game/TieDecisionPanel'
 import { useT, tNow, useDocumentLang } from '../i18n'
+import { drawResultImage, shareResultImage } from '../lib/resultImage'
 
 const CHANCE_TEXT = { high: 'високі', medium: 'середні', low: 'низькі' } as const // перекладаються через t()
 
@@ -347,6 +348,26 @@ export default function GamePage() {
         else if (result === 'failed') setShareStatus(t('Не вдалося поділитися — спробуй ще раз'))
     }
 
+    // Картинка для Stories / TikTok: хто вижив, катастрофа, вирок
+    async function shareImage() {
+        if (!roundResult?.gameOver) return
+        try {
+            setShareStatus(t('Малюємо картинку…'))
+            const blob = await drawResultImage({
+                disaster,
+                survivors: roundResult.survivors,
+                threat: roundResult.threat,
+                chance: roundResult.threatVerdict?.chance,
+                outsideEnding: roundResult.outside?.ending,
+                site: window.location.host,
+            }, t)
+            const result = await shareResultImage(blob, t('Зіграймо разом:') + ' ' + window.location.origin)
+            setShareStatus(result === 'downloaded' ? t('✓ Картинку збережено — додай її в Stories') : result === 'shared' ? '' : '')
+        } catch {
+            setShareStatus(t('Не вдалося поділитися — спробуй ще раз'))
+        }
+    }
+
     // ===== Похідні значення =====
     const alivePlayers = Object.values(players).filter(p => p.alive)
     const me = players[myId]
@@ -599,6 +620,7 @@ export default function GamePage() {
                     onClose={() => setRoundResult(null)}
                     onPlayAgain={() => socket.emit('RESTART_GAME', { roomCode })}
                     onShare={shareResult}
+                    onShareImage={shareImage}
                     onHome={leaveGame}
                 />
             )}
