@@ -316,6 +316,25 @@ app.get('/health', (req, res) => {
     res.json({ ok: true })
 })
 
+// Публічні кімнати для «Знайти гру»: лише лобі з вільними місцями і хостом онлайн.
+// Тільки для тих, хто увійшов в акаунт (як і сама гра) — щоб коди не збирали боти
+app.get('/api/public-rooms', rateLimit({ windowMs: 60 * 1000, max: 30 }), async (req, res) => {
+    const auth = req.headers.authorization || ''
+    const user = await getUserFromToken(auth.startsWith('Bearer ') ? auth.slice(7) : '').catch(() => null)
+    if (!user) return res.status(401).json({ error: 'Потрібно увійти в акаунт' })
+    const list = []
+    for (const [code, room] of rooms) {
+        if (!room.isPublic || room.phase !== 'lobby') continue
+        const players = Object.values(room.players)
+        const max = room.isVip ? VIP_MAX_PLAYERS : FREE_MAX_PLAYERS
+        const host = room.players[room.hostId]
+        if (!host?.connected || players.length >= max) continue
+        list.push({ code, host: host.name, players: players.length, max, lang: room.lang })
+    }
+    list.sort((a, b) => b.players - a.players)
+    res.set('Cache-Control', 'no-store').json({ rooms: list.slice(0, 30) })
+})
+
 // Ціна преміуму — публічно (для оферти й сторінки контактів, без входу в акаунт)
 app.get('/api/price', rateLimit({ windowMs: 60 * 1000, max: 60 }), async (req, res) => {
     res.set('Cache-Control', 'public, max-age=600').json({ price: await getPremiumPrice(), payment: PAYMENT })
@@ -864,6 +883,7 @@ function roomInfo(roomCode, room) {
         maxPlayers: room.isVip ? VIP_MAX_PLAYERS : FREE_MAX_PLAYERS,
         phase: room.phase,
         lang: room.lang,
+        isPublic: !!room.isPublic,
     }
 }
 
@@ -1569,6 +1589,14 @@ io.on('connection', (socket) => {
     on('SET_LANG', ({ lang }) => { socket.data.lang = cleanLang(lang) })
 
     // Хост обирає мову карток кімнати (у лобі; гравці бачать зміну одразу)
+    // Хост відкриває кімнату для незнайомих — її видно в «Знайти гру»
+    on('SET_ROOM_PUBLIC', ({ roomCode, isPublic }) => {
+        const room = getRoom(roomCode)
+        if (!room || room.hostId !== me || room.phase !== 'lobby') return
+        room.isPublic = isPublic === true
+        io.to(roomCode).emit('ROOM_INFO', roomInfo(roomCode, room))
+    })
+
     on('SET_ROOM_LANG', ({ roomCode, lang }) => {
         const room = getRoom(roomCode)
         if (!room || room.hostId !== me || room.phase !== 'lobby' || !LANGS.has(lang)) return
@@ -1655,7 +1683,8 @@ io.on('connection', (socket) => {
         }
 
         // Режим 18+ — вибір хоста, за замовчуванням вимкнений
-        room.adultContent = adultContent === true
+        // Публічна кімната (заходять незнайомі) — без карток 18+
+        room.adultContent = adultContent === true && !room.isPublic
         // «Без болючих тем»: без карток про війну, протези, смерть близьких (окремо від 18+)
         room.gentle = gentle === true
         // Нічию вирішують самі гравці; пропустити раунд можна лише раз за гру

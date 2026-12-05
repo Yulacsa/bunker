@@ -76,3 +76,15 @@ export function getCardsDirectory(): Promise<CardsDirectory> {
     }
     return directoryCache[lang]!
 }
+
+// Публічні кімнати для «Знайти гру»: лише лобі з вільними місцями
+export type PublicRoom = { code: string; host: string; players: number; max: number; lang: 'uk' | 'en' }
+export async function getPublicRooms(): Promise<PublicRoom[]> {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) return []
+    const res = await fetch(`${API_URL}/api/public-rooms`, {
+        headers: { Authorization: `Bearer ${session.access_token}`, ...langHeader() },
+    })
+    if (!res.ok) throw new Error(tNow('Не вдалося завантажити список кімнат'))
+    return (await res.json()).rooms ?? []
+}

@@ -10,6 +10,7 @@ import GenderPicker from '../components/GenderPicker'
 import socket from '../lib/socket'
 import LanguageSwitcher from '../components/LanguageSwitcher'
 import LegalLinks, { PaymentTerms } from '../components/LegalLinks'
+import PublicRooms from '../components/PublicRooms'
 import { useT, useDocumentLang } from '../i18n'
 
 import { SUPPORT_URL } from '../lib/links'
@@ -36,6 +37,7 @@ export default function HomePage() {
     const paymentStatus = paymentParam === 'success' || paymentParam === 'cancel' ? paymentParam : null
     const [buyLoading, setBuyLoading] = useState(false)
     const [showRules, setShowRules] = useState(false)
+    const [showPublic, setShowPublic] = useState(false)
     const t = useT()
     const lang = useGameStore(s => s.lang)
     useDocumentLang()
@@ -207,6 +209,25 @@ export default function HomePage() {
                             setRoomCode('')
                             navigate('/lobby')
                         }} />
+
+                        {/* Грати з незнайомими: список відкритих кімнат */}
+                        {showPublic ? (
+                            <PublicRooms
+                                onClose={() => setShowPublic(false)}
+                                onJoin={(code) => {
+                                    if (playerName.trim() === '') {
+                                        setErrorMsg(t('Введи імʼя!'))
+                                        return
+                                    }
+                                    setPlayerName(playerName.trim())
+                                    setRoomCode(code)
+                                    setIsHost(false)
+                                    navigate('/lobby')
+                                }}
+                            />
+                        ) : (
+                            <button type="button" className="btn grey public-find" onClick={() => setShowPublic(true)}>{t('🌍 ЗНАЙТИ ГРУ З НЕЗНАЙОМИМИ')}</button>
+                        )}
 
                     </div>
 

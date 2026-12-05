@@ -408,5 +408,17 @@
   "Оплачуючи, ти погоджуєшся з": "By paying, you agree to the",
   "умовами оферти": "terms of sale",
   "і": "and",
-  "правилами повернення": "refund rules"
+  "правилами повернення": "refund rules",
+  "Не вдалося завантажити список кімнат": "Couldn't load the room list",
+  "Відкриті кімнати": "Open rooms",
+  "🌍 Відкриті кімнати": "🌍 Open rooms",
+  "Оновити список": "Refresh the list",
+  "Зараз відкритих кімнат немає. Створи свою й увімкни в лобі «Публічна кімната» — інші зможуть зайти.": "There are no open rooms right now. Create your own and turn on \"Public room\" in the lobby — others will be able to join.",
+  "Увійти": "Join",
+  "Тут грають з незнайомими: будь чемним(-ою). Картки 18+ у відкритих кімнатах вимкнено.": "Here you play with strangers: be kind. 18+ cards are turned off in open rooms.",
+  "🌍 ЗНАЙТИ ГРУ З НЕЗНАЙОМИМИ": "🌍 FIND A GAME WITH STRANGERS",
+  "🌍 Публічна кімната": "🌍 Public room",
+  "Її побачать у «Знайти гру» — зможуть зайти незнайомі люди": "It will show up in \"Find a game\" — strangers will be able to join",
+  "Картки 18+ у публічній кімнаті вимкнено": "18+ cards are turned off in a public room",
+  "🌍 публічна": "🌍 public"
 }

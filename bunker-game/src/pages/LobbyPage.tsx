@@ -17,7 +17,7 @@ import { useT, tNow, useDocumentLang } from '../i18n'
 const FREE_MAX = 8 // ліміт безкоштовної кімнати до відповіді сервера (ROOM_INFO)
 const MIN_PLAYERS = 4
 
-type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string; lang?: Lang }
+type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string; lang?: Lang; isPublic?: boolean }
 
 // Перемикач налаштувань кімнати (здібності, 18+) з коротким поясненням.
 // Справжня кнопка з role="switch" — працює з клавіатури й екранним читачем
@@ -70,6 +70,7 @@ export default function LobbyPage() {
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
     const [adultContent, setAdultContent] = useState(false)
     const [gentle, setGentle] = useState(false) // «Без болючих тем»
+    const [isPublic, setIsPublic] = useState(false) // видно в «Знайти гру»
     const [errorMsg, setErrorMsg] = useState('')
     const [inviteStatus, setInviteStatus] = useState('')
     const [showRules, setShowRules] = useState(false)
@@ -123,6 +124,7 @@ export default function LobbyPage() {
             setRoomIsVip(info.isVip)
             setMaxPlayers(info.maxPlayers)
             if (info.lang) setRoomLang(info.lang)
+            setIsPublic(!!info.isPublic)
             // Гра вже йде (наприклад, оновили сторінку лобі) — одразу в гру
             if (info.phase !== 'lobby') navigate('/game')
         })
@@ -228,6 +230,11 @@ export default function LobbyPage() {
         }
     }
 
+    function togglePublic(value: boolean) {
+        setIsPublic(value)
+        socket.emit('SET_ROOM_PUBLIC', { roomCode, isPublic: value })
+    }
+
     function chooseRoomLang(lang: Lang) {
         setRoomLang(lang)
         socket.emit('SET_ROOM_LANG', { roomCode, lang })
@@ -258,6 +265,7 @@ export default function LobbyPage() {
                     </div>
                     <div className={`lobby-badge${roomIsVip ? ' vip' : ''}`}>
                         {roomIsVip ? t('★ Преміум-кімната · до {n} гравців', { n: maxPlayers }) : t('Безкоштовна кімната · до {n} гравців', { n: maxPlayers })}
+                        {isPublic && ' · ' + t('🌍 публічна')}
                     </div>
                 </section>
 
@@ -326,7 +334,10 @@ export default function LobbyPage() {
                             ) : (
                                 <div className="lobby-hint" style={{ padding: '4px 0' }}>{t('★ Режим здібностей — лише в преміум-кімнаті')}</div>
                             )}
-                            <Toggle on={adultContent} onChange={setAdultContent} label={t('Карти 18+')} hint={t('Дорослі карти й важкі теми: насильство, наркотики, алкоголь')} />
+                            <Toggle on={isPublic} onChange={togglePublic} label={t('🌍 Публічна кімната')} hint={t('Її побачать у «Знайти гру» — зможуть зайти незнайомі люди')} />
+                            {isPublic
+                                ? <div className="lobby-hint" style={{ padding: '4px 0' }}>{t('Картки 18+ у публічній кімнаті вимкнено')}</div>
+                                : <Toggle on={adultContent} onChange={setAdultContent} label={t('Карти 18+')} hint={t('Дорослі карти й важкі теми: насильство, наркотики, алкоголь')} />}
                             <Toggle on={gentle} onChange={setGentle} label={t('Без болючих тем')} hint={t('Без карток про війну, протези й смерть близьких')} />
                         </div>
                     </section>
@@ -372,7 +383,7 @@ export default function LobbyPage() {
                             <button
                                 className="btn lobby-start-btn"
                                 disabled={missing > 0}
-                                onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false, adultContent, gentle })}
+                                onClick={() => socket.emit('START_GAME', { roomCode, abilitiesEnabled: roomIsVip ? abilitiesEnabled : false, adultContent: adultContent && !isPublic, gentle })}
                             >
                                 {t('Почати гру')}
                             </button>
