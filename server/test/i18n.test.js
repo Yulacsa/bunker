@@ -27,6 +27,8 @@ function allTexts() {
     const { DISASTERS, BUNKER_AREAS, BUNKER_STAY, BUNKER_SUPPLIES, BUNKER_ROOMS, ABILITY_POOL } = require('../index.js')
     walk([DISASTERS, BUNKER_AREAS, BUNKER_STAY, BUNKER_SUPPLIES, BUNKER_ROOMS])
     for (const list of Object.values(ABILITY_POOL)) for (const a of list) { out.add(a.name); out.add(a.desc); out.add(a.category) }
+    // Тематичні набори
+    for (const p of Object.values(require('../packs').PACKS)) walk([p.disasters, p.cards, p.traits, p.threats.map(x => x.text)])
     for (const t of [...out]) if (!CYRILLIC.test(t) || CATEGORY_IDS.has(t)) out.delete(t)
     return [...out]
 }

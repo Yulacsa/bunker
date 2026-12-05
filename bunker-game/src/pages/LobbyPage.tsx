@@ -17,7 +17,15 @@ import { useT, tNow, useDocumentLang } from '../i18n'
 const FREE_MAX = 8 // ліміт безкоштовної кімнати до відповіді сервера (ROOM_INFO)
 const MIN_PLAYERS = 4
 
-type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string; lang?: Lang; isPublic?: boolean }
+type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string; lang?: Lang; isPublic?: boolean; pack?: string | null }
+
+// Тематичні набори карток (як PACKS у server/packs.js)
+const PACKS: { id: string | null; label: string; hint: string }[] = [
+    { id: null, label: '🎲 Класичний', hint: 'Усі звичайні картки й катастрофи' },
+    { id: 'zombie', label: '🧟 Зомбі', hint: 'Мерці на вулицях: біти, укуси й тиша' },
+    { id: 'space', label: '🚀 Космос', hint: 'Сонячні спалахи, сигнали із зірок, уламки станцій' },
+    { id: 'school', label: '🏫 Школа', hint: 'Катастрофа посеред уроків чи випускного — легкий режим' },
+]
 
 // Перемикач налаштувань кімнати (здібності, 18+) з коротким поясненням.
 // Справжня кнопка з role="switch" — працює з клавіатури й екранним читачем
@@ -71,6 +79,7 @@ export default function LobbyPage() {
     const [adultContent, setAdultContent] = useState(false)
     const [gentle, setGentle] = useState(false) // «Без болючих тем»
     const [isPublic, setIsPublic] = useState(false) // видно в «Знайти гру»
+    const [pack, setPack] = useState<string | null>(null) // тематичний набір карток
     const [errorMsg, setErrorMsg] = useState('')
     const [inviteStatus, setInviteStatus] = useState('')
     const [showRules, setShowRules] = useState(false)
@@ -125,6 +134,7 @@ export default function LobbyPage() {
             setMaxPlayers(info.maxPlayers)
             if (info.lang) setRoomLang(info.lang)
             setIsPublic(!!info.isPublic)
+            setPack(info.pack ?? null)
             // Гра вже йде (наприклад, оновили сторінку лобі) — одразу в гру
             if (info.phase !== 'lobby') navigate('/game')
         })
@@ -230,6 +240,11 @@ export default function LobbyPage() {
         }
     }
 
+    function choosePack(id: string | null) {
+        setPack(id)
+        socket.emit('SET_ROOM_PACK', { roomCode, pack: id })
+    }
+
     function togglePublic(value: boolean) {
         setIsPublic(value)
         socket.emit('SET_ROOM_PUBLIC', { roomCode, isPublic: value })
@@ -284,6 +299,28 @@ export default function LobbyPage() {
                         <div className="lobby-hint">{roomLang === 'uk' ? '🇺🇦 Українська' : '🇬🇧 English'}</div>
                     )}
                     <div className="lobby-hint" style={{ marginTop: '6px' }}>{t('Картки, катастрофа й події будуть цією мовою. Кнопки кожен перемикає собі сам (UA / EN угорі).')}</div>
+                </section>
+
+                {/* Тематичний набір: обирає хост, решта бачить вибір */}
+                <section className="lobby-card">
+                    <div className="lobby-label" style={{ marginBottom: '8px' }}>{t('Набір карток')}</div>
+                    <div className="pack-grid" role="radiogroup" aria-label={t('Набір карток')}>
+                        {PACKS.map(p => (
+                            <button
+                                key={p.id ?? 'classic'}
+                                type="button"
+                                role="radio"
+                                aria-checked={pack === p.id}
+                                className={`pack-option${pack === p.id ? ' active' : ''}`}
+                                disabled={!amHost}
+                                onClick={() => choosePack(p.id)}
+                            >
+                                <span className="pack-title">{t(p.label)}</span>
+                                <span className="pack-hint">{t(p.hint)}</span>
+                            </button>
+                        ))}
+                    </div>
+                    {!amHost && <div className="lobby-hint" style={{ marginTop: '6px' }}>{t('Набір обирає хост')}</div>}
                 </section>
 
                 {/* Рід у картках можна змінити до початку гри — сервер оновить його при повторному вході.

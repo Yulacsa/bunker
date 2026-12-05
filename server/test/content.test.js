@@ -45,7 +45,7 @@ test('назви в загрозах, звʼязку з зовнішнім св�
     for (const f of Object.values(KIND_FLIP)) for (const c of [...f.plus, ...f.minus]) assert.ok(known.has(c), `KIND_FLIP: «${c}»`)
     for (const c of Object.keys(CARD_AGE)) assert.ok(known.has(c), `CARD_AGE: «${c}»`)
     for (const list of Object.values(DISASTER_KINDS)) {
-        for (const d of list) assert.ok(DISASTER_DESCRIPTIONS[d], `DISASTER_KINDS: невідома катастрофа «${d}»`)
+        for (const d of list) assert.ok(DISASTER_DESCRIPTIONS[d] || require('../packs').PACK_DISASTER_DESCRIPTIONS[d], `DISASTER_KINDS: невідома катастрофа «${d}»`)
     }
 })
 
@@ -156,4 +156,52 @@ test('рід у картках: форми «він/вона» впізнают�
     assert.equal(genderize('Пережив(-ла) катастрофу', 'f'), 'Пережила катастрофу')
     assert.equal(genderize('Уже раз сидів(-ла) у бункері й вийшов(-ла) звідти сам(-а)', 'f'), 'Уже раз сиділа у бункері й вийшла звідти сама')
     assert.equal(genderize('Сліпий(-а)', 'm'), 'Сліпий')
+})
+
+// Тематичні набори: картки унікальні, назви в загрозах існують, теги правильні, роздача чесна й «тематична»
+test('тематичні набори: унікальні картки, відомі назви, чесна роздача з помітною темою', () => {
+    const { PACKS } = require('../packs')
+    const { genderize, neutralOf } = require('../gender')
+    const base = new Set()
+    for (const decks of [DECKS, ADULT_DECKS]) for (const byTag of Object.values(decks)) for (const l of Object.values(byTag)) l.forEach(c => base.add(c))
+    const all = new Set(), packCardsAll = new Set()
+    for (const [id, pack] of Object.entries(PACKS)) {
+        assert.ok(Object.keys(pack.disasters).length >= 2, `${id}: катастрофи`)
+        for (const [cat, byTag] of Object.entries(pack.cards)) {
+            assert.ok(DECK_CATEGORIES.includes(cat), `${id}: невідома категорія ${cat}`)
+            for (const [tag, cards] of Object.entries(byTag)) {
+                assert.ok(['+', '0', '-', '!'].includes(tag), `${id}: тег ${tag}`)
+                for (const c of cards) {
+                    assert.ok(!base.has(c) && !all.has(c), `${id}: дубль «${c}»`)
+                    all.add(c); packCardsAll.add(c)
+                    assert.equal(TAG_OF.get(c), tag, `${id}: тег не зареєстровано «${c}»`)
+                    for (const g of ['m', 'f']) {
+                        const form = genderize(c, g)
+                        assert.ok(!form.includes('(-'), `${id}: лишились дужки «${form}»`)
+                        assert.equal(neutralOf(form), c, `${id}: рід не повертається «${form}»`)
+                    }
+                    assert.ok(!/[ыэъё]/i.test(c) && c.length <= 90, `${id}: текст «${c}»`)
+                }
+            }
+        }
+        const knownHere = new Set([...known, ...pack.traits])
+        for (const t of pack.threats) for (const h of [...t.helps, ...(t.hurts || [])]) assert.ok(knownHere.has(h), `${id}: загроза «${t.text}» — невідома «${h}»`)
+    }
+    // Роздача з набором: чесна, і в середньому кожен отримує хоча б одну тематичну картку
+    const random = seeded(7)
+    for (const id of Object.keys(PACKS)) {
+        let themed = 0, players = 0
+        for (let game = 0; game < 60; game++) {
+            const ids = Array.from({ length: 4 + (game % 9) }, (_, i) => `p${i}`)
+            const { hands } = dealHands(ids, { random, pack: id, disaster: Object.keys(PACKS[id].disasters)[0] })
+            for (const h of Object.values(hands)) {
+                players++
+                assert.ok(handIsFair(h), `${id}: нечесна рука`)
+                themed += DECK_CATEGORIES.filter(cat => packCardsAll.has(h[cat].split(' · ')[0])).length
+            }
+        }
+        assert.ok(themed / players >= 1, `${id}: тематичних карток замало (${(themed / players).toFixed(2)} на гравця)`)
+        const threat = pickThreat({}, () => 0.1, false, id)
+        assert.ok(PACKS[id].threats.includes(threat), `${id}: загроза з набору`)
+    }
 })

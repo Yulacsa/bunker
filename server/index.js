@@ -12,6 +12,8 @@ const { DISASTER_DESCRIPTIONS, THREATS } = require('./content')
 const { BUNKER_TRAITS, HINTS, DECKS, SENSITIVE_DISASTERS } = require('./cards')
 const { genderize, regender, cleanGender, neutralOf } = require('./gender')
 const { tr, trDeep, cleanLang, LANGS } = require('./i18n')
+const { PACKS, cleanPack, PACK_DISASTER_DESCRIPTIONS } = require('./packs')
+const disasterDescription = (d) => DISASTER_DESCRIPTIONS[d] || PACK_DISASTER_DESCRIPTIONS[d] || ''
 const { CATEGORIES, deckFor, dealHands, pickThreat, threatVerdict, epilogue, setupOutside, outsideVerdict } = require('./deal')
 
 // ===== ПЕРЕВІРКА НАЛАШТУВАНЬ (.env) =====
@@ -489,14 +491,16 @@ const BUNKER_ROOMS = [
     'Бібліотека', 'Хімічна лабораторія', 'Спортзал', 'Генераторна', 'Система фільтрації води',
     'Кухня з запасом спецій', 'Дитяча кімната', 'Тир', 'Склад одягу', 'Кінозал',
 ]
-function generateBunker() {
+function generateBunker(pack = null) {
     const rooms = shuffle(BUNKER_ROOMS).slice(0, 3)
+    const themedTraits = PACKS[pack]?.traits || []
     return {
         area: getRandom(BUNKER_AREAS),
         stay: getRandom(BUNKER_STAY),
         supplies: getRandom(BUNKER_SUPPLIES),
         rooms,
-        trait: getRandom(BUNKER_TRAITS),
+        // З тематичним набором особливість бункера — навпіл: з набору або звичайна
+        trait: themedTraits.length && Math.random() < 0.5 ? getRandom(themedTraits) : getRandom(BUNKER_TRAITS),
     }
 }
 
@@ -884,6 +888,7 @@ function roomInfo(roomCode, room) {
         phase: room.phase,
         lang: room.lang,
         isPublic: !!room.isPublic,
+        pack: room.pack || null,
     }
 }
 
@@ -1590,6 +1595,14 @@ io.on('connection', (socket) => {
 
     // Хост обирає мову карток кімнати (у лобі; гравці бачать зміну одразу)
     // Хост відкриває кімнату для незнайомих — її видно в «Знайти гру»
+    // Хост обирає тематичний набір карток (null — класичний)
+    on('SET_ROOM_PACK', ({ roomCode, pack }) => {
+        const room = getRoom(roomCode)
+        if (!room || room.hostId !== me || room.phase !== 'lobby') return
+        room.pack = cleanPack(pack)
+        io.to(roomCode).emit('ROOM_INFO', roomInfo(roomCode, room))
+    })
+
     on('SET_ROOM_PUBLIC', ({ roomCode, isPublic }) => {
         const room = getRoom(roomCode)
         if (!room || room.hostId !== me || room.phase !== 'lobby') return
@@ -1692,10 +1705,13 @@ io.on('connection', (socket) => {
         room.skipUsed = false
 
         // Катастрофа — до роздачі: доречні до неї картки трапляються трохи частіше
-        room.disaster = getRandom(room.gentle ? DISASTERS.filter(d => !SENSITIVE_DISASTERS.has(d)) : DISASTERS)
+        // Тематичний набір — катастрофа з нього
+        room.disaster = room.pack
+            ? getRandom(Object.keys(PACKS[room.pack].disasters))
+            : getRandom(room.gentle ? DISASTERS.filter(d => !SENSITIVE_DISASTERS.has(d)) : DISASTERS)
         // Чесна роздача (у кожного є і плюси, і мінуси); картки з попередніх партій цієї кімнати — в останню чергу
         const { hands, dealt } = dealHands(Object.keys(room.players), {
-            adult: room.adultContent, gentle: room.gentle, disaster: room.disaster, seen: room.seenCards || {},
+            adult: room.adultContent, gentle: room.gentle, disaster: room.disaster, seen: room.seenCards || {}, pack: room.pack,
         })
         room.seenCards = room.seenCards || {}
         for (const [cat, list] of Object.entries(dealt)) {
@@ -1722,13 +1738,13 @@ io.on('connection', (socket) => {
         room.blockedRevealNext = null
         room.blockedRevealCurrent = null
         // Загроза таємна до середини гри — клієнтам її не шлемо, щоб не підглянули в DevTools
-        room.threat = pickThreat(room.cards, Math.random, room.gentle)
+        room.threat = pickThreat(room.cards, Math.random, room.gentle, room.pack)
         // Зовнішній світ: таємно — чи є ще люди; дві звістки посеред гри
         room.outside = setupOutside()
         room.outsideNewsShown = 0
         room.threatRevealed = false
         room.startPlayerCount = playerCount
-        room.bunker = generateBunker()
+        room.bunker = generateBunker(room.pack)
         room.votes = {}
         room.tiedCandidates = []
         room.abilityEvents = []
@@ -1763,7 +1779,7 @@ io.on('connection', (socket) => {
             abilitiesEnabled: room.abilitiesEnabled,
             blockedReveal: room.blockedRevealCurrent === me,
             disaster: room.disaster,
-            disasterDesc: DISASTER_DESCRIPTIONS[room.disaster] || '',
+            disasterDesc: disasterDescription(room.disaster),
             // Лише назва: що допоможе — гравці вирішують самі, а гра покаже в кінці
             threat: room.threatRevealed ? { text: room.threat.text } : null,
             outsideNews: room.outside ? room.outside.news.slice(0, room.outsideNewsShown || 0) : [],
@@ -1990,7 +2006,7 @@ io.on('connection', (socket) => {
             case 'reassign_fact':
             case 'reassign_hobby': {
                 const cat = ability.reassignCat
-                const deck = deckFor(cat, room.adultContent, room.gentle)
+                const deck = deckFor(cat, room.adultContent, room.gentle, room.pack)
                 const available = deck.filter(v => v !== neutralOf(room.cards[me][cat]))
                 room.cards[me][cat] = genderize(getRandom(available.length > 0 ? available : deck), room.players[me]?.gender)
                 io.to(playerChannel(me)).emit('MY_CARDS_UPDATE', { myCards: room.cards[me] })

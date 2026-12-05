@@ -7,6 +7,12 @@ const {
 } = require('./cards')
 const { THREATS } = require('./content')
 const { registerTexts, neutralOf, genderize } = require('./gender')
+const { PACKS, packCards } = require('./packs')
+
+// Катастрофи з тематичних наборів — до своїх «видів» (епідемія, техніка…): так працюють доречні картки й «пощастило»
+for (const pack of Object.values(PACKS)) {
+    for (const kind of pack.kinds || []) for (const d of Object.keys(pack.disasters)) if (!DISASTER_KINDS[kind].includes(d)) DISASTER_KINDS[kind].push(d)
+}
 
 const AGES = AGE_BANDS.flatMap(b => b.ages)
 
@@ -30,6 +36,10 @@ for (const decks of [DECKS, ADULT_DECKS]) {
     }
 }
 for (const list of Object.values(LEGENDARY)) for (const c of list) TAG_OF.set(c, '0')
+// Тематичні картки — зі своїми тегами, як звичайні
+for (const pack of Object.values(PACKS)) {
+    for (const byTag of Object.values(pack.cards)) for (const [tag, cards] of Object.entries(byTag)) for (const c of cards) TAG_OF.set(c, tag)
+}
 const LEVEL_TAG = new Map(PROFESSION_LEVELS.map(l => [l.text, l.tag || '0']))
 // Рід: «Пережила» → «Пережив(-ла)» — щоб теги й звʼязки працювали для будь-якого роду
 registerTexts([...TAG_OF.keys(), ...LEVEL_TAG.keys(), ...Object.values(EPILOGUE).flat()])
@@ -54,11 +64,12 @@ const fitsAge = (card, age) => {
 }
 
 // Колода категорії з урахуванням режимів кімнати: 18+ додає картки, «Без болючих тем» — прибирає
-function deckFor(cat, adult, gentle = false) {
+function deckFor(cat, adult, gentle = false, pack = null) {
     const out = []
     for (const decks of adult ? [DECKS, ADULT_DECKS] : [DECKS]) {
         for (const cards of Object.values(decks[cat] || {})) out.push(...cards)
     }
+    for (const cards of Object.values(packCards(pack)[cat] || {})) out.push(...cards)
     return gentle ? out.filter(c => !SENSITIVE_CARDS.has(c)) : out
 }
 
@@ -112,10 +123,12 @@ function pickAgeBands(n, random) {
  * seen — картки, що вже були в попередніх партіях цієї кімнати ({cat: [..]}): їх даємо, лише коли нових не лишилось.
  * Повертає { hands: {playerId: {cat: text}}, dealt: {cat: [базові назви]} }
  */
-function dealHands(playerIds, { adult = false, gentle = false, disaster = '', seen = {}, random = Math.random } = {}) {
+function dealHands(playerIds, { adult = false, gentle = false, disaster = '', seen = {}, random = Math.random, pack = null } = {}) {
     const kinds = Object.keys(DISASTER_KINDS).filter(k => DISASTER_KINDS[k].includes(disaster))
     const favoured = new Set(kinds.flatMap(k => KIND_CARDS[k]))
-    const weightOf = (card) => (favoured.has(card) ? 2 : 1)
+    // Тематичний набір: його картки трапляються вчетверо частіше за звичайні (у середньому 1–2 на руку)
+    const themed = new Set(Object.values(packCards(pack)).flatMap(byTag => Object.values(byTag).flat()))
+    const weightOf = (card) => (themed.has(card) ? 4 : favoured.has(card) ? 2 : 1)
 
     const usedNow = {}
     for (const cat of DECK_CATEGORIES) usedNow[cat] = new Set()
@@ -136,7 +149,7 @@ function dealHands(playerIds, { adult = false, gentle = false, disaster = '', se
         for (let attempt = 0; attempt < 300 && bestProblems > 0; attempt++) {
             const h = {}
             for (const cat of DECK_CATEGORIES) {
-                const all = deckFor(cat, adult, gentle).filter(c => fitsAge(c, age))
+                const all = deckFor(cat, adult, gentle, pack).filter(c => fitsAge(c, age))
                 const free = all.filter(c => !usedNow[cat].has(c))
                 const fresh = free.filter(c => !(seen[cat] || []).includes(c))
                 const pool = fresh.length > 0 ? fresh : (free.length > 0 ? free : all)
@@ -189,7 +202,14 @@ function playersHolding(hands, list) {
 
 // Загроза під склад: здебільшого така, з якою 1–3 гравці можуть допомогти, — тоді є про що сперечатись.
 // Невелика частка — зовсім випадкова, щоб загрозу не можна було вгадати за картками
-function pickThreat(hands, random = Math.random, gentle = false) {
+function pickThreat(hands, random = Math.random, gentle = false, pack = null) {
+    // Тематичний набір: загроза здебільшого з нього (якщо можна — така, з якою 1–3 гравці допоможуть)
+    const own = PACKS[pack]?.threats || []
+    if (own.length && random() < 0.6) {
+        const fit = own.filter(t => { const n = playersHolding(hands, t.helps); return n >= 1 && n <= 3 })
+        const pool = fit.length ? fit : own
+        return pool[Math.floor(random() * pool.length)]
+    }
     const threats = gentle ? THREATS.filter(t => !SENSITIVE_THREATS.has(t.text)) : THREATS
     if (random() >= 0.15) {
         const fitting = threats.filter(t => {
