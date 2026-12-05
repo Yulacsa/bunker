@@ -9,7 +9,7 @@ import RulesModal from '../components/RulesModal'
 import GenderPicker from '../components/GenderPicker'
 import socket from '../lib/socket'
 import LanguageSwitcher from '../components/LanguageSwitcher'
-import LegalLinks, { PaymentTerms } from '../components/LegalLinks'
+import { PaymentTerms } from '../components/LegalLinks'
 import PublicRooms from '../components/PublicRooms'
 import { useT, useDocumentLang } from '../i18n'
 
@@ -290,7 +290,6 @@ export default function HomePage() {
                             {t('Підтримка, відгуки й правила — у Telegram-боті')}
                         </a>
                     </div>
-                    <LegalLinks />
 
 
                 </div>

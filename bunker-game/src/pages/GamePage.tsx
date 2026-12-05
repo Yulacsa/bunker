@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useGameStore } from '../store/gameStore'
 import socket from '../lib/socket'
-import { shareOrCopy } from '../lib/share'
 import type { Player, CardCategory, AbilityCard } from '../types'
 import { CATEGORIES, HintsContext } from '../game/data'
 import type { AbilityStats, CardValues, GamePhase, JustRevealed, ReadyStatus, RevealedCards, RoundResult, Threat, TieChoice, TieDecision } from '../game/data'
@@ -27,9 +26,7 @@ import { getAttention } from '../lib/attention'
 import { useMarks } from '../game/notes'
 import TieDecisionPanel from '../components/game/TieDecisionPanel'
 import { useT, tNow, useDocumentLang } from '../i18n'
-import { drawResultImage, shareResultImage } from '../lib/resultImage'
 
-const CHANCE_TEXT = { high: 'високі', medium: 'середні', low: 'низькі' } as const // перекладаються через t()
 
 type Confirm = 'surrender' | 'leave' | 'newLobby' | null
 
@@ -100,7 +97,6 @@ export default function GamePage() {
     const [roundResult, setRoundResult] = useState<RoundResult | null>(null)
     const [confirm, setConfirm] = useState<Confirm>(null)
     const [notifications, setNotifications] = useState<Notification[]>([])
-    const [shareStatus, setShareStatus] = useState('')
     const [tieDecision, setTieDecision] = useState<TieDecision | null>(null)
     const [showRules, setShowRules] = useState(false)
     // Міняється на кожен новий стан від сервера — скидає внутрішній стан панелей (вибір картки, здібності)
@@ -330,42 +326,6 @@ export default function GamePage() {
         socket.emit('USE_VETO_REVOTE', { roomCode, openCategory })
         setRevoteAvailable(false)
         setMyAbility(prev => prev ? { ...prev, used: true } : null)
-    }
-
-    // Текстовий підсумок партії — для чату з друзями. Картки гравців не включаємо (у т.ч. 18+)
-    async function shareResult() {
-        if (!roundResult?.gameOver) return
-        const lines = [
-            t('🏚 БУНКЕР — гра на виживання'),
-            disaster ? t('Катастрофа: {text}', { text: disaster }) : '',
-            t('У бункері: {names}', { names: roundResult.survivors.join(', ') }),
-            ...(roundResult.roundLog ?? []).map(r => t('Раунд {n}: вибув(-ла) {name}', { n: r.round, name: r.eliminatedName })),
-            roundResult.threat ? `${t('Загроза: {text}.', { text: roundResult.threat })} ${roundResult.threatVerdict ? t('Шанси впоратися: {chance}', { chance: t(CHANCE_TEXT[roundResult.threatVerdict.chance]) }) : t('Чи вистоять?')}` : '',
-            t('Зіграймо разом:'),
-        ].filter(Boolean)
-        const text = lines.join('\n') + ' ' + window.location.origin
-        // Одна кнопка: картинка для Stories разом із текстом. Не вийшло з картинкою — хоча б текст
-        try {
-            setShareStatus(t('Малюємо картинку…'))
-            const blob = await drawResultImage({
-                disaster,
-                survivors: roundResult.survivors,
-                threat: roundResult.threat,
-                chance: roundResult.threatVerdict?.chance,
-                outsideEnding: roundResult.outside?.ending,
-                site: window.location.host,
-            }, t)
-            const result = await shareResultImage(blob, text)
-            if (result === 'shared' || result === 'cancelled') { setShareStatus(''); return }
-            // Компʼютер: картинку завантажено — і текст у буфер обміну
-            const copied = await navigator.clipboard?.writeText(text).then(() => true, () => false)
-            setShareStatus(copied ? t('✓ Картинку збережено, а текст скопійовано — встав у чат') : t('✓ Картинку збережено — додай її в Stories'))
-        } catch {
-            const result = await shareOrCopy(lines.join('\n'), window.location.origin)
-            if (result === 'copied') setShareStatus(t('✓ Скопійовано — встав у чат'))
-            else if (result === 'failed') setShareStatus(t('Не вдалося поділитися — спробуй ще раз'))
-            else setShareStatus('')
-        }
     }
 
     // ===== Похідні значення =====
@@ -616,10 +576,8 @@ export default function GamePage() {
                     result={roundResult}
                     revoteAvailable={revoteAvailable}
                     amHost={amHost}
-                    shareStatus={shareStatus}
                     onClose={() => setRoundResult(null)}
                     onPlayAgain={() => socket.emit('RESTART_GAME', { roomCode })}
-                    onShare={shareResult}
                     onHome={leaveGame}
                 />
             )}

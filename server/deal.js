@@ -203,22 +203,24 @@ function playersHolding(hands, list) {
 // Загроза під склад: здебільшого така, з якою 1–3 гравці можуть допомогти, — тоді є про що сперечатись.
 // Невелика частка — зовсім випадкова, щоб загрозу не можна було вгадати за картками
 function pickThreat(hands, random = Math.random, gentle = false, pack = null) {
-    // Тематичний набір: загроза здебільшого з нього (якщо можна — така, з якою 1–3 гравці допоможуть)
+    const pick = (list) => list[Math.floor(random() * list.length)]
+    const helpers = (t) => playersHolding(hands, t.helps)
+    // Загроза завжди така, щоб хоч в одного гравця була картка, яка допоможе, — інакше рятуватися нема як.
+    // Найкраще — коли допомогти можуть 1–3 гравці: тоді є про що сперечатися, кого лишити
+    const choose = (list) => {
+        const good = list.filter(t => { const n = helpers(t); return n >= 1 && n <= 3 })
+        if (good.length) return pick(good)
+        const any = list.filter(t => helpers(t) >= 1)
+        return any.length ? pick(any) : null
+    }
     const own = PACKS[pack]?.threats || []
+    // Тематичний набір: загроза здебільшого з нього
     if (own.length && random() < 0.6) {
-        const fit = own.filter(t => { const n = playersHolding(hands, t.helps); return n >= 1 && n <= 3 })
-        const pool = fit.length ? fit : own
-        return pool[Math.floor(random() * pool.length)]
+        const t = choose(own)
+        if (t) return t
     }
     const threats = gentle ? THREATS.filter(t => !SENSITIVE_THREATS.has(t.text)) : THREATS
-    if (random() >= 0.15) {
-        const fitting = threats.filter(t => {
-            const n = playersHolding(hands, t.helps)
-            return n >= 1 && n <= 3
-        })
-        if (fitting.length > 0) return fitting[Math.floor(random() * fitting.length)]
-    }
-    return threats[Math.floor(random() * threats.length)]
+    return choose([...threats, ...own]) || pick(threats)
 }
 
 // Усі картки тих, хто вижив (з іменами), і що є в бункері

@@ -410,8 +410,8 @@ body {
   grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 22vw, 220px), 1fr));
   gap: clamp(8px, 2vw, 12px);
   margin-bottom: clamp(8px, 2vw, 12px);
-  /* Кожна картка гравця — своєї висоти: відкриті картки вибулого не розтягують сусідів у рядку */
-  align-items: start;
+  /* Усі картки гравців однакові: висота — за найбільшою, росте одночасно для всіх, коли хтось відкриває картки */
+  grid-auto-rows: 1fr;
 }
 
 .player-card {
@@ -473,7 +473,9 @@ body {
 
 .my-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(clamp(130px, 18vw, 170px), 1fr));
+  /* Такі самі колонки, як у карток гравців, і однакова висота всіх моїх карток */
+  grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 22vw, 220px), 1fr));
+  grid-auto-rows: 1fr;
   gap: clamp(8px, 2vw, 12px);
   margin-bottom: clamp(8px, 2vw, 14px);
 }
@@ -486,6 +488,8 @@ body {
   transition: all 0.15s;
   min-height: clamp(80px, 14vw, 110px);
   -webkit-tap-highlight-color: transparent;
+  /* Текст — зверху, а не посередині кнопки */
+  display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; text-align: left;
 }
 .my-card-item:hover { border-color: var(--accent); }
 .my-card-item.open { border-color: var(--accent); opacity: 0.55; cursor: default; }

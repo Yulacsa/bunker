@@ -53,15 +53,13 @@ type Props = {
     result: RoundResult
     revoteAvailable: boolean
     amHost: boolean
-    shareStatus: string
     onClose: () => void
     onPlayAgain: () => void
-    onShare: () => void
     onHome: () => void
 }
 
 // Оверлей після голосування: кінець гри / нічия / хто вибуває
-export default function RoundResultOverlay({ result, revoteAvailable, amHost, shareStatus, onClose, onPlayAgain, onShare, onHome }: Props) {
+export default function RoundResultOverlay({ result, revoteAvailable, amHost, onClose, onPlayAgain, onHome }: Props) {
     const t = useT()
     return (
         <div className="overlay show" role="dialog" aria-modal="true" aria-label={t('Результат раунду')}>
@@ -149,23 +147,7 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, sh
                         {result.outside && (
                             <div style={{ width: '100%', border: '1px solid var(--border2)', borderRadius: '4px', padding: '12px 14px', marginBottom: '16px', background: 'rgba(0,0,0,0.25)' }}>
                                 <div style={{ ...sectionTitle, color: 'var(--accent)' }}>{t('📻 Зовнішній світ')}</div>
-                                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--text)', marginBottom: '6px' }}>{result.outside.truth}</div>
-                                <div style={{ ...line, color: result.outside.peopleExist ? 'var(--accent)' : 'var(--text2)', marginBottom: '6px' }}>{result.outside.ending}</div>
-                                {result.outside.news.length > 0 && (
-                                    <div style={{ ...line, color: 'var(--text3)', marginBottom: '6px', lineHeight: 1.5 }}>
-                                        {result.outside.peopleExist ? t('Звістки були правдою:') : t('Звістки були луною й пастками:')} {result.outside.news.join(' · ')}
-                                    </div>
-                                )}
-                                {result.outside.helpers.length > 0 && (
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                        {result.outside.helpers.map((m, i) => (
-                                            <div key={i} style={line}>
-                                                <span style={{ color: 'var(--accent)' }}>{m.who}</span>
-                                                <span style={{ color: 'var(--text3)' }}>: </span>{m.what}
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
+                                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--text)' }}>{result.outside.truth}</div>
                             </div>
                         )}
                         {result.roundLog && result.roundLog.length > 0 && (
@@ -206,12 +188,8 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, sh
                         )}
                         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                             {amHost && <button className="btn green" onClick={onPlayAgain}>{t('Грати знову')}</button>}
-                            <button className="btn" onClick={onShare}>{t('📤 Поділитися результатом')}</button>
                             <button className="btn grey" onClick={onHome}>{t('На головну')}</button>
                         </div>
-                        {shareStatus && (
-                            <div role="status" style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)', marginTop: '8px' }}>{shareStatus}</div>
-                        )}
                     </>
                 ) : result.tie ? (
                     <>

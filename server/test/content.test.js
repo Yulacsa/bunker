@@ -100,6 +100,17 @@ test('загроза під склад; вирок рахує і допомог�
     const { hands } = dealHands(['a', 'b', 'c', 'd', 'e', 'f'], { random })
     assert.ok(THREATS.includes(pickThreat(hands, random)))
 
+    // Завжди хоч один гравець має картку, що допоможе із загрозою (класика й тематичні набори)
+    const { PACKS } = require('../packs')
+    for (let g = 0; g < 400; g++) {
+        const pack = [null, ...Object.keys(PACKS)][g % 4]
+        const ids = Array.from({ length: 4 + (g % 12) }, (_, i) => `p${i}`)
+        const { hands: h } = dealHands(ids, { random, pack })
+        const t = pickThreat(h, random, false, pack)
+        const helped = Object.values(h).some(hand => DECK_CATEGORIES.some(cat => t.helps.includes(hand[cat].split(' · ')[0])))
+        assert.ok(helped, `ніхто не допоможе із загрозою «${t.text}»`)
+    }
+
     const threat = THREATS.find(t => t.text.startsWith('Пожежа на складі'))
     const survivors = [
         { name: 'Оля', cards: { 'Професія': 'Пожежник · стаж 5 років', 'Фобія': 'Страх вогню (пірофобія)' } },
@@ -201,7 +212,9 @@ test('тематичні набори: унікальні картки, відо
             }
         }
         assert.ok(themed / players >= 1, `${id}: тематичних карток замало (${(themed / players).toFixed(2)} на гравця)`)
-        const threat = pickThreat({}, () => 0.1, false, id)
+        // Рука, де є картка з першої загрози набору, — тоді загроза з набору
+        const first = PACKS[id].threats[0]
+        const threat = pickThreat({ p: { 'Багаж': first.helps[0], 'Професія': first.helps[0], 'Хобі': first.helps[0], 'Знання': first.helps[0], 'Здоровя': first.helps[0], 'Факт': first.helps[0], 'Фобія': first.helps[0] } }, () => 0.1, false, id)
         assert.ok(PACKS[id].threats.includes(threat), `${id}: загроза з набору`)
     }
 })
