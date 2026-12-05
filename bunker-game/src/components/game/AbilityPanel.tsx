@@ -30,6 +30,29 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
     const [confirm, setConfirm] = useState<(AbilityUse & { label: string }) | null>(null)
     const t = useT()
 
+    // Кого можна обрати: лише тих, на кому здібність справді спрацює (як перевіряє сервер)
+    const closed = (id: string, cat: string) => !revealedCards[id]?.[cat as CardCategory]
+    function canTarget(id: string): boolean {
+        if (!ability) return false
+        if (ability.peekCat) return closed(id, ability.peekCat)
+        if (ability.revealCat) return closed(id, ability.revealCat)
+        if (ability.swapCat) return closed(id, ability.swapCat)
+        if (ability.id === 'spy_all') return CATEGORIES.some(c => closed(id, c))
+        if (ability.id === 'swap_all' || ability.id === 'swap_one') return CATEGORIES.some(c => closed(id, c) && closed(myId, c))
+        return true
+    }
+    const others = Object.values(players).filter(p => p.alive && p.id !== myId)
+    const eligibleCount = others.filter(p => canTarget(p.id)).length
+    // Чому здібність зараз не застосувати (порожньо — можна)
+    function blockedReason(): string {
+        if (!ability || ability.timing !== 'game') return ''
+        if (ability.reassignCat && !closed(myId, ability.reassignCat)) return t('Твоя картка вже відкрита — застосувати не вийде')
+        if (ability.id === 'chain_reveal') return ''
+        if (ability.target === 'two_players' && eligibleCount < 2) return t('Немає двох гравців, у яких ця картка ще закрита')
+        if ((ability.target === 'player' || ability.target === 'player_category') && eligibleCount === 0) return t('Немає гравців, на яких це можна застосувати')
+        return ''
+    }
+
     const title = (
         <h3 style={{ fontFamily: 'var(--font-title)', fontSize: 'clamp(13px,3vw,18px)', color: 'var(--accent)', marginBottom: '10px', letterSpacing: '0.05em' }}>
             {t('ЗДІБНІСТЬ')}
@@ -122,8 +145,9 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '16px', color: 'var(--accent)', marginBottom: '10px', fontWeight: 'bold' }}>{ability.name}</div>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '18px', lineHeight: 1.6 }}>{ability.desc}</div>
                 <div style={{ ...hint, color: 'var(--text3)' }}>{targetHint(ability, t)}</div>
+                {blockedReason() && <div style={{ ...hint, color: 'var(--red2)' }}>{blockedReason()}</div>}
                 <div className="action-row">
-                    {ability.timing === 'game' && <button className="btn sm" onClick={start}>{t('★ Застосувати')}</button>}
+                    {ability.timing === 'game' && !blockedReason() && <button className="btn sm" onClick={start}>{t('★ Застосувати')}</button>}
                     <button className="btn sm grey" onClick={() => setStep('idle')}>{t('Назад')}</button>
                 </div>
             </div>
@@ -131,7 +155,8 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
     }
 
     if (step === 'select_category') {
-        const cats = ability.id === 'chain_reveal' ? myRevealedThisRound : CATEGORIES.filter(cat => !revealedCards[myId]?.[cat])
+        // Обмін однієї картки — лише категорії, закриті і в мене, і в обраного гравця
+        const cats = ability.id === 'chain_reveal' ? myRevealedThisRound : CATEGORIES.filter(cat => closed(myId, cat) && (!target1 || closed(target1, cat)))
         return wrap(
             <div>
                 <div style={hint}>{ability.id === 'chain_reveal' ? t('Яку свою картку передати гравцю?') : t('Обери категорію для обміну:')}</div>
@@ -151,7 +176,7 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
         if (!p.alive || p.id === myId) return false
         if (step === 'select_two_p2' && p.id === target1) return false
         if (ability.id === 'chain_reveal' && category) return !revealedCards[p.id]?.[category]
-        return true
+        return canTarget(p.id)
     })
     return wrap(
         <div>

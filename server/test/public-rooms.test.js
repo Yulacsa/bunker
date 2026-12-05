@@ -49,28 +49,21 @@ test('публічна кімната: без 18+ навіть якщо хост
     assert.ok(!(await (await list()).json()).rooms.some(r => r.code === code), 'гра йде — у списку її немає')
 })
 
-test('тематичний набір: обирає лише хост, катастрофа з набору, у грі є тематичні картки', async () => {
+test('набір карток випадковий: класичний або тематичний — і тоді катастрофа з нього', async () => {
     const { PACKS } = require('../packs')
-    const ps = []
-    for (let i = 0; i < 4; i++) ps.push(await connect(url, `t${530 + i}`, `pack-tab-${i}`))
-    const code = await createRoom(ps[0], 'Хост')
-    for (let i = 1; i < 4; i++) { ps[i].emit('JOIN_ROOM', { roomCode: code, playerName: `Г${i}` }); await wait(30) }
-    ps[1].emit('SET_ROOM_PACK', { roomCode: code, pack: 'space' }) // не хост — ігнор
-    await wait(60)
-    assert.equal(rooms.get(code).pack, undefined)
-    const info = once(ps[2], 'ROOM_INFO')
-    ps[0].emit('SET_ROOM_PACK', { roomCode: code, pack: 'zombie' })
-    assert.equal((await info).pack, 'zombie', 'усі бачать вибраний набір')
-    ps[0].emit('SET_ROOM_PACK', { roomCode: code, pack: 'хакерський' }) // невідомий — класичний
-    await wait(60)
-    assert.equal(rooms.get(code).pack, null)
-    ps[0].emit('SET_ROOM_PACK', { roomCode: code, pack: 'zombie' })
-    await wait(60)
-    ps[0].emit('START_GAME', { roomCode: code })
-    await wait(200)
-    const room = rooms.get(code)
-    assert.ok(Object.keys(PACKS.zombie.disasters).includes(room.disaster), 'катастрофа з набору')
-    const state = once(ps[0], 'GAME_STARTED')
-    ps[0].emit('GET_GAME_STATE', { roomCode: code })
-    assert.ok((await state).disasterDesc, 'є опис катастрофи')
+    const seen = new Set()
+    for (let g = 0; g < 8; g++) {
+        const ps = []
+        for (let i = 0; i < 4; i++) ps.push(await connect(url, `t${540 + g * 4 + i}`, `pack-tab-${g}-${i}`))
+        const code = await createRoom(ps[0], 'Хост')
+        for (let i = 1; i < 4; i++) { ps[i].emit('JOIN_ROOM', { roomCode: code, playerName: `Г${i}` }); await wait(20) }
+        ps[0].emit('START_GAME', { roomCode: code })
+        await wait(150)
+        const room = rooms.get(code)
+        seen.add(room.pack)
+        if (room.pack) assert.ok(Object.keys(PACKS[room.pack].disasters).includes(room.disaster), 'катастрофа з набору')
+        else assert.ok(!Object.values(PACKS).some(p => p.disasters[room.disaster]), 'класична катастрофа')
+        for (const s of ps) s.close()
+    }
+    assert.ok(seen.size >= 2, 'бувають різні набори')
 })

@@ -23,8 +23,8 @@ export default function HomePage() {
     const [email, setEmail] = useState('')
     const [isVip, setIsVip] = useState(false)
     const [price, setPrice] = useState<Price | null>(null)
-    // Імʼя з минулої гри — не треба вводити щоразу
-    const [playerName, setLocalName] = useState(() => useGameStore.getState().playerName)
+    // Поле імені щоразу порожнє — гравець вводить імʼя для цієї гри
+    const [playerName, setLocalName] = useState('')
     const gender = useGameStore(s => s.gender)
     const navigate = useNavigate()
     const [searchParams] = useSearchParams()

@@ -410,6 +410,8 @@ body {
   grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 22vw, 220px), 1fr));
   gap: clamp(8px, 2vw, 12px);
   margin-bottom: clamp(8px, 2vw, 12px);
+  /* Кожна картка гравця — своєї висоти: відкриті картки вибулого не розтягують сусідів у рядку */
+  align-items: start;
 }
 
 .player-card {
@@ -437,7 +439,8 @@ body {
 }
 .pc-you { font-size: 12px; color: var(--accent); flex-shrink: 0; }
 .trait-list { display: flex; flex-direction: column; gap: 2px; }
-.trait { display: flex; gap: 4px; align-items: baseline; }
+/* Підпис категорії — над значенням: значенню вистачає ширини, слова не рвуться посередині */
+.trait { display: flex; flex-direction: column; gap: 1px; }
 .trait-cat {
   font-family: var(--font-mono);
   color: var(--text3);
@@ -448,7 +451,8 @@ body {
   font-family: var(--font-mono);
   color: var(--text3);
   font-style: italic;
-  word-break: break-word;
+  overflow-wrap: break-word; /* переносить лише слово, що не влазить у рядок цілим */
+  hyphens: auto;
 }
 .trait-val.revealed { color: var(--accent); font-style: normal; }
 
@@ -739,6 +743,8 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
 @media (max-width: 480px) {
   .trait-cat-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .trait-cat { min-width: 24px !important; }
+  /* Лише іконка — тож можна в один рядок зі значенням */
+  .trait { flex-direction: row; gap: 4px; align-items: baseline; }
 }
 
 /* Легендарна картка ★ — рідкісна, двосічна: виділяємо золотою рамкою */

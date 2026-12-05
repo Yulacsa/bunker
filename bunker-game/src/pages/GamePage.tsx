@@ -343,14 +343,8 @@ export default function GamePage() {
             roundResult.threat ? `${t('Загроза: {text}.', { text: roundResult.threat })} ${roundResult.threatVerdict ? t('Шанси впоратися: {chance}', { chance: t(CHANCE_TEXT[roundResult.threatVerdict.chance]) }) : t('Чи вистоять?')}` : '',
             t('Зіграймо разом:'),
         ].filter(Boolean)
-        const result = await shareOrCopy(lines.join('\n'), window.location.origin)
-        if (result === 'copied') setShareStatus(t('✓ Скопійовано — встав у чат'))
-        else if (result === 'failed') setShareStatus(t('Не вдалося поділитися — спробуй ще раз'))
-    }
-
-    // Картинка для Stories / TikTok: хто вижив, катастрофа, вирок
-    async function shareImage() {
-        if (!roundResult?.gameOver) return
+        const text = lines.join('\n') + ' ' + window.location.origin
+        // Одна кнопка: картинка для Stories разом із текстом. Не вийшло з картинкою — хоча б текст
         try {
             setShareStatus(t('Малюємо картинку…'))
             const blob = await drawResultImage({
@@ -361,10 +355,16 @@ export default function GamePage() {
                 outsideEnding: roundResult.outside?.ending,
                 site: window.location.host,
             }, t)
-            const result = await shareResultImage(blob, t('Зіграймо разом:') + ' ' + window.location.origin)
-            setShareStatus(result === 'downloaded' ? t('✓ Картинку збережено — додай її в Stories') : result === 'shared' ? '' : '')
+            const result = await shareResultImage(blob, text)
+            if (result === 'shared' || result === 'cancelled') { setShareStatus(''); return }
+            // Компʼютер: картинку завантажено — і текст у буфер обміну
+            const copied = await navigator.clipboard?.writeText(text).then(() => true, () => false)
+            setShareStatus(copied ? t('✓ Картинку збережено, а текст скопійовано — встав у чат') : t('✓ Картинку збережено — додай її в Stories'))
         } catch {
-            setShareStatus(t('Не вдалося поділитися — спробуй ще раз'))
+            const result = await shareOrCopy(lines.join('\n'), window.location.origin)
+            if (result === 'copied') setShareStatus(t('✓ Скопійовано — встав у чат'))
+            else if (result === 'failed') setShareStatus(t('Не вдалося поділитися — спробуй ще раз'))
+            else setShareStatus('')
         }
     }
 
@@ -620,7 +620,6 @@ export default function GamePage() {
                     onClose={() => setRoundResult(null)}
                     onPlayAgain={() => socket.emit('RESTART_GAME', { roomCode })}
                     onShare={shareResult}
-                    onShareImage={shareImage}
                     onHome={leaveGame}
                 />
             )}

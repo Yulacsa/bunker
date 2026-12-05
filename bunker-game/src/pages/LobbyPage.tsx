@@ -6,7 +6,6 @@ import socket from '../lib/socket'
 import { inviteLink, shareOrCopy } from '../lib/share'
 import RulesModal, { RulesButton } from '../components/RulesModal'
 import GenderPicker from '../components/GenderPicker'
-import LanguageSwitcher from '../components/LanguageSwitcher'
 import { PaymentTerms } from '../components/LegalLinks'
 import type { Gender } from '../store/gameStore'
 import { createCheckoutSession, getMe, formatPrice } from '../lib/api'
@@ -17,15 +16,7 @@ import { useT, tNow, useDocumentLang } from '../i18n'
 const FREE_MAX = 8 // ліміт безкоштовної кімнати до відповіді сервера (ROOM_INFO)
 const MIN_PLAYERS = 4
 
-type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string; lang?: Lang; isPublic?: boolean; pack?: string | null }
-
-// Тематичні набори карток (як PACKS у server/packs.js)
-const PACKS: { id: string | null; label: string; hint: string }[] = [
-    { id: null, label: '🎲 Класичний', hint: 'Усі звичайні картки й катастрофи' },
-    { id: 'zombie', label: '🧟 Зомбі', hint: 'Мерці на вулицях: біти, укуси й тиша' },
-    { id: 'space', label: '🚀 Космос', hint: 'Сонячні спалахи, сигнали із зірок, уламки станцій' },
-    { id: 'school', label: '🏫 Школа', hint: 'Катастрофа посеред уроків чи випускного — легкий режим' },
-]
+type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string; lang?: Lang; isPublic?: boolean }
 
 // Перемикач налаштувань кімнати (здібності, 18+) з коротким поясненням.
 // Справжня кнопка з role="switch" — працює з клавіатури й екранним читачем
@@ -73,13 +64,13 @@ export default function LobbyPage() {
     // Ліміти кімнати визначає сервер (за VIP того, хто її створив)
     const [roomIsVip, setRoomIsVip] = useState(false)
     const [maxPlayers, setMaxPlayers] = useState(FREE_MAX) // ліміт кімнати від сервера
-    // Мова карток у кімнаті — обирає хост (за замовчуванням — мова його інтерфейсу)
+    // Мова карток у кімнаті = мова хоста (обрана на головній)
+    const myLang = useGameStore(s => s.lang)
     const [roomLang, setRoomLang] = useState<Lang>(() => useGameStore.getState().lang)
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
     const [adultContent, setAdultContent] = useState(false)
     const [gentle, setGentle] = useState(false) // «Без болючих тем»
     const [isPublic, setIsPublic] = useState(false) // видно в «Знайти гру»
-    const [pack, setPack] = useState<string | null>(null) // тематичний набір карток
     const [errorMsg, setErrorMsg] = useState('')
     const [inviteStatus, setInviteStatus] = useState('')
     const [showRules, setShowRules] = useState(false)
@@ -134,7 +125,6 @@ export default function LobbyPage() {
             setMaxPlayers(info.maxPlayers)
             if (info.lang) setRoomLang(info.lang)
             setIsPublic(!!info.isPublic)
-            setPack(info.pack ?? null)
             // Гра вже йде (наприклад, оновили сторінку лобі) — одразу в гру
             if (info.phase !== 'lobby') navigate('/game')
         })
@@ -240,19 +230,9 @@ export default function LobbyPage() {
         }
     }
 
-    function choosePack(id: string | null) {
-        setPack(id)
-        socket.emit('SET_ROOM_PACK', { roomCode, pack: id })
-    }
-
     function togglePublic(value: boolean) {
         setIsPublic(value)
         socket.emit('SET_ROOM_PUBLIC', { roomCode, isPublic: value })
-    }
-
-    function chooseRoomLang(lang: Lang) {
-        setRoomLang(lang)
-        socket.emit('SET_ROOM_LANG', { roomCode, lang })
     }
 
     const missing = Math.max(0, MIN_PLAYERS - playerList.length)
@@ -265,7 +245,6 @@ export default function LobbyPage() {
                 <header className="lobby-top">
                     <div className="lobby-logo">{t('БУНКЕР')}</div>
                     <div className="lobby-top-actions">
-                        <LanguageSwitcher />
                         <RulesButton onClick={() => setShowRules(true)} />
                         <button className="btn sm grey" onClick={leaveRoom}>{t('← Вийти')}</button>
                     </div>
@@ -284,44 +263,12 @@ export default function LobbyPage() {
                     </div>
                 </section>
 
-                {/* Мова карток і подій: обирає хост, решта бачить, якою мовою буде гра */}
-                <section className="lobby-card">
-                    <div className="lobby-label" style={{ marginBottom: '8px' }}>{t('Мова карток')}</div>
-                    {amHost ? (
-                        <div className="lang-switch" role="group" aria-label={t('Мова карток')}>
-                            {(['uk', 'en'] as Lang[]).map(l => (
-                                <button key={l} type="button" className={`lang-btn wide${roomLang === l ? ' active' : ''}`} aria-pressed={roomLang === l} onClick={() => chooseRoomLang(l)}>
-                                    {l === 'uk' ? '🇺🇦 Українська' : '🇬🇧 English'}
-                                </button>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="lobby-hint">{roomLang === 'uk' ? '🇺🇦 Українська' : '🇬🇧 English'}</div>
-                    )}
-                    <div className="lobby-hint" style={{ marginTop: '6px' }}>{t('Картки, катастрофа й події будуть цією мовою. Кнопки кожен перемикає собі сам (UA / EN угорі).')}</div>
-                </section>
-
-                {/* Тематичний набір: обирає хост, решта бачить вибір */}
-                <section className="lobby-card">
-                    <div className="lobby-label" style={{ marginBottom: '8px' }}>{t('Набір карток')}</div>
-                    <div className="pack-grid" role="radiogroup" aria-label={t('Набір карток')}>
-                        {PACKS.map(p => (
-                            <button
-                                key={p.id ?? 'classic'}
-                                type="button"
-                                role="radio"
-                                aria-checked={pack === p.id}
-                                className={`pack-option${pack === p.id ? ' active' : ''}`}
-                                disabled={!amHost}
-                                onClick={() => choosePack(p.id)}
-                            >
-                                <span className="pack-title">{t(p.label)}</span>
-                                <span className="pack-hint">{t(p.hint)}</span>
-                            </button>
-                        ))}
+                {/* Мова гри обирається на головній; якщо в хоста інша — підказуємо, якою мовою будуть картки */}
+                {roomLang !== myLang && (
+                    <div className="lobby-hint" style={{ textAlign: 'center' }}>
+                        {roomLang === 'en' ? t('Картки в цій кімнаті — англійською (мова хоста)') : t('Картки в цій кімнаті — українською (мова хоста)')}
                     </div>
-                    {!amHost && <div className="lobby-hint" style={{ marginTop: '6px' }}>{t('Набір обирає хост')}</div>}
-                </section>
+                )}
 
                 {/* Рід у картках можна змінити до початку гри — сервер оновить його при повторному вході.
                     В англійській рід не потрібен: картки однакові для всіх */}

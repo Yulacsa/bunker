@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { AbilityStats, ScreenPhase, ReadyStatus } from '../../game/data'
 import { RulesButton } from '../RulesModal'
-import LanguageSwitcher from '../LanguageSwitcher'
 import { useT } from '../../i18n'
 
 type Props = {
@@ -73,7 +72,6 @@ export default function GameHeader(props: Props) {
                         {t('Тебе вигнано — ти спостерігаєш')}
                     </span>
                 )}
-                <LanguageSwitcher />
                 <RulesButton onClick={props.onRules} />
                 {/* Рідкісні дії — в меню, щоб не натиснути випадково поруч із «Готовий» */}
                 <div className="more-menu">

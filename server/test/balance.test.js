@@ -63,14 +63,16 @@ test('Загроза таємна до середини гри, потім ві�
     ps[1].emit('GET_GAME_STATE', { roomCode: code })
     const s = await state
     assert.equal(s.threat, null)
-    assert.equal(s.disasterDesc, DISASTER_DESCRIPTIONS[s.disaster])
+    // Набір карток випадковий — опис катастрофи може бути з тематичного набору
+    const { PACK_DISASTER_DESCRIPTIONS, PACKS } = require('../packs')
+    assert.equal(s.disasterDesc, DISASTER_DESCRIPTIONS[s.disaster] || PACK_DISASTER_DESCRIPTIONS[s.disaster])
 
     // 4 гравці → виживуть 2, вибути мають 2: загроза — після першого виключення
     const revealed = once(ps[1], 'THREAT_REVEALED')
     await readyUp(ps, code)
     await castVotes(code, [[ps[0], ps[3]], [ps[1], ps[3]], [ps[2], ps[3]], [ps[3], ps[0]]])
     const threat = await revealed
-    const full = THREATS.find(t => t.text === threat?.text)
+    const full = [...THREATS, ...Object.values(PACKS).flatMap(p => p.threats)].find(t => t.text === threat?.text)
     assert.ok(full)
     assert.equal(threat.helps, undefined, 'що допоможе — гравці не бачать')
 

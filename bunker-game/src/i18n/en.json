@@ -423,7 +423,6 @@
   "🌍 публічна": "🌍 public",
   "Малюємо картинку…": "Drawing the picture…",
   "✓ Картинку збережено — додай її в Stories": "✓ Picture saved — add it to your Stories",
-  "🖼 Картинка для Stories": "🖼 Picture for Stories",
   "Хто вижив би у твоїй компанії?": "Who would survive in your group?",
   "🎲 Класичний": "🎲 Classic",
   "Усі звичайні картки й катастрофи": "All the regular cards and disasters",
@@ -434,5 +433,10 @@
   "🏫 Школа": "🏫 School",
   "Катастрофа посеред уроків чи випускного — легкий режим": "A disaster in the middle of lessons or graduation — a light mode",
   "Набір карток": "Card set",
-  "Набір обирає хост": "The host picks the set"
+  "Набір обирає хост": "The host picks the set",
+  "Твоя картка вже відкрита — застосувати не вийде": "Your card is already revealed — it can't be used",
+  "Немає двох гравців, у яких ця картка ще закрита": "There are no two players who still have this card hidden",
+  "Картки в цій кімнаті — англійською (мова хоста)": "Cards in this room are in English (the host's language)",
+  "Картки в цій кімнаті — українською (мова хоста)": "Cards in this room are in Ukrainian (the host's language)",
+  "✓ Картинку збережено, а текст скопійовано — встав у чат": "✓ Picture saved and text copied — paste it into your chat"
 }

@@ -12,7 +12,7 @@ const { DISASTER_DESCRIPTIONS, THREATS } = require('./content')
 const { BUNKER_TRAITS, HINTS, DECKS, SENSITIVE_DISASTERS } = require('./cards')
 const { genderize, regender, cleanGender, neutralOf } = require('./gender')
 const { tr, trDeep, cleanLang, LANGS } = require('./i18n')
-const { PACKS, cleanPack, PACK_DISASTER_DESCRIPTIONS } = require('./packs')
+const { PACKS, PACK_DISASTER_DESCRIPTIONS } = require('./packs')
 const disasterDescription = (d) => DISASTER_DESCRIPTIONS[d] || PACK_DISASTER_DESCRIPTIONS[d] || ''
 const { CATEGORIES, deckFor, dealHands, pickThreat, threatVerdict, epilogue, setupOutside, outsideVerdict } = require('./deal')
 
@@ -815,6 +815,7 @@ function validateAbility(room, actorId, ability, { targetId, target2Id, category
     }
 
     if (ability.revealCat && !isClosed(targetId, ability.revealCat)) return 'У гравця ця картка вже відкрита'
+    if (ability.peekCat && !isClosed(targetId, ability.peekCat)) return 'У гравця ця картка вже відкрита'
     if (ability.swapCat && (!isClosed(targetId, ability.swapCat) || !isClosed(target2Id, ability.swapCat))) {
         return 'В обох гравців ця картка має бути закрита'
     }
@@ -888,7 +889,6 @@ function roomInfo(roomCode, room) {
         phase: room.phase,
         lang: room.lang,
         isPublic: !!room.isPublic,
-        pack: room.pack || null,
     }
 }
 
@@ -1595,14 +1595,6 @@ io.on('connection', (socket) => {
 
     // Хост обирає мову карток кімнати (у лобі; гравці бачать зміну одразу)
     // Хост відкриває кімнату для незнайомих — її видно в «Знайти гру»
-    // Хост обирає тематичний набір карток (null — класичний)
-    on('SET_ROOM_PACK', ({ roomCode, pack }) => {
-        const room = getRoom(roomCode)
-        if (!room || room.hostId !== me || room.phase !== 'lobby') return
-        room.pack = cleanPack(pack)
-        io.to(roomCode).emit('ROOM_INFO', roomInfo(roomCode, room))
-    })
-
     on('SET_ROOM_PUBLIC', ({ roomCode, isPublic }) => {
         const room = getRoom(roomCode)
         if (!room || room.hostId !== me || room.phase !== 'lobby') return
@@ -1705,6 +1697,8 @@ io.on('connection', (socket) => {
         room.skipUsed = false
 
         // Катастрофа — до роздачі: доречні до неї картки трапляються трохи частіше
+        // Набір карток обирається випадково: половина партій — класичні, решта — один із тематичних
+        room.pack = Math.random() < 0.5 ? null : getRandom(Object.keys(PACKS))
         // Тематичний набір — катастрофа з нього
         room.disaster = room.pack
             ? getRandom(Object.keys(PACKS[room.pack].disasters))
