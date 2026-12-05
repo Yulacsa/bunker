@@ -32,6 +32,18 @@ const CHANCE_TEXT = { high: 'високі', medium: 'середні', low: 'ни
 
 type Confirm = 'surrender' | 'leave' | 'newLobby' | null
 
+// Що з відповіді сервера (ROUND_RESULT) показує оверлей результату раунду
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const toRoundResult = (r: any): RoundResult => ({
+    tie: r.tie, tieDecision: r.tieDecision, tiedNames: r.tiedNames,
+    eliminatedName: r.eliminatedName, eliminatedCards: r.eliminatedCards,
+    gameOver: r.gameOver, survivors: r.survivors,
+    allRevealedCards: r.revealedCards, allPlayers: r.players,
+    voteBreakdown: r.voteBreakdown, abilityEvents: r.abilityEvents,
+    roundLog: r.roundLog, threat: r.threat, threatVerdict: r.threatVerdict, outside: r.outside, epilogue: r.epilogue,
+    eliminatedAbility: r.eliminatedAbility,
+})
+
 // Екран гри. Тут — стан партії і звʼязок із сервером; як це виглядає — у components/game/*
 export default function GamePage() {
     const navigate = useNavigate()
@@ -135,6 +147,8 @@ export default function GamePage() {
             setPanelsKey(k => k + 1)
             if (s.disaster) useGameStore.getState().setDisaster(s.disaster)
             if (s.bunker) useGameStore.getState().setBunker(s.bunker)
+            // Оновили сторінку, поки висів результат раунду — показуємо його знову
+            if (s.lastRoundResult && !s.finalResult) setRoundResult(toRoundResult(s.lastRoundResult))
             // Гра вже закінчилась (наприклад, оновили сторінку на фінальному екрані)
             if (s.finalResult) {
                 setRoundResult({
@@ -213,15 +227,7 @@ export default function GamePage() {
             } else if (r.gameOver) {
                 getAttention(tNow('🏁 Гру завершено — БУНКЕР'))
             }
-            setRoundResult({
-                tie: r.tie, tieDecision: r.tieDecision, tiedNames: r.tiedNames,
-                eliminatedName: r.eliminatedName, eliminatedCards: r.eliminatedCards,
-                gameOver: r.gameOver, survivors: r.survivors,
-                allRevealedCards: r.revealedCards, allPlayers: r.players,
-                voteBreakdown: r.voteBreakdown, abilityEvents: r.abilityEvents,
-                roundLog: r.roundLog, threat: r.threat, threatVerdict: r.threatVerdict, outside: r.outside, epilogue: r.epilogue,
-                eliminatedAbility: r.eliminatedAbility,
-            })
+            setRoundResult(toRoundResult(r))
         })
 
         // Нічия: усі обирають, що далі
@@ -377,7 +383,7 @@ export default function GamePage() {
             if (tiedCandidates.length > 0) return t('Повторне голосування: натисни на картку одного з кандидатів')
             return t('Натисни на картку гравця, якого хочеш вигнати')
         }
-        if (isBlockedReveal) return t('Цього раунду тобі заблокували відкриття карт — переконуй словами')
+        if (isBlockedReveal) return t('Цього раунду тобі заблокували відкриття карток — переконуй словами')
         if (mustRevealFirst) return t('Відкрий картку внизу, у «Мої картки», — тоді зможеш натиснути «Готовий»')
         const readyText = ready ? ' ' + t('Готові: {n} з {needed} потрібних.', { n: ready.readyIds.length, needed: ready.needed }) : ''
         if (amReady) return t('Ти серед готових. Голосування почнеться, коли готова більшість.') + readyText

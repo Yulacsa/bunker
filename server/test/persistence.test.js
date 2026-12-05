@@ -71,3 +71,15 @@ test('гра переживає перезапуск сервера, вихід 
     back[1].emit('GET_GAME_STATE', { roomCode: code })
     assert.equal((await refreshed).finalResult?.survivors.length, 2)
 })
+
+test('пошкоджений файл кімнат не стирається: сервер відкладає його копію', async () => {
+    await stopChild()
+    fs.writeFileSync(roomsFile, '{ це не JSON')
+    const url = await startChild()
+    const backups = fs.readdirSync(path.dirname(roomsFile)).filter(f => f.startsWith(path.basename(roomsFile) + '.corrupt-'))
+    assert.equal(backups.length, 1, 'копія пошкодженого файлу є')
+    const full = path.join(path.dirname(roomsFile), backups[0])
+    assert.equal(fs.readFileSync(full, 'utf8'), '{ це не JSON')
+    fs.rmSync(full, { force: true })
+    assert.ok((await fetch(`${url}/health`)).ok)
+})

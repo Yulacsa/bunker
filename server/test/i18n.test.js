@@ -84,15 +84,25 @@ test('ціла гра в англомовній кімнаті: жодного �
     for (const s of ps) s.emit('GET_GAME_STATE', { roomCode: code })
     await wait(150)
 
-    // Грамо, поки гра не закінчиться: щораунду всі голосують проти першого живого (крім нього самого)
-    const alive = [...ps]
-    for (let round = 0; round < 6 && alive.length > 2; round++) {
-        await readyUp(alive, code, ['Вік', 'Хобі', 'Багаж', 'Знання', 'Факт', 'Фобія'][round])
-        const target = alive[0]
-        await castVotes(code, alive.map(s => [s, s === target ? alive[1] : target]))
-        await wait(250)
-        alive.shift()
-        if (got.some(g => g.event === 'ROUND_RESULT' && g.data?.gameOver)) break
+    // Здібності можуть зупинити гру на рішення гравця (вето, перенаправлення, нічия) — відповідаємо одразу
+    let players = null
+    for (const s of ps) {
+        s.on('REVOTE_AVAILABLE', () => s.emit('DECLINE_REVOTE', { roomCode: code }))
+        s.on('REDIRECT_CHOICE', ({ voters }) => s.emit('REDIRECT_CONFIRM', { roomCode: code, targetId: voters[0]?.id }))
+        s.on('TIE_DECISION', () => s.emit('TIE_CHOICE', { roomCode: code, choice: 'lottery' }))
+        s.on('ROUND_RESULT', (r) => { players = r.players })
+    }
+
+    // Грамо, поки гра не закінчиться: щораунду всі голосують проти першого живого (він — проти другого)
+    const cats = ['Вік', 'Хобі', 'Багаж', 'Знання', 'Факт', 'Фобія', 'Здоровя']
+    const gameOver = () => got.some(g => g.event === 'ROUND_RESULT' && g.data?.gameOver)
+    for (let round = 0; round < 12 && !gameOver(); round++) {
+        const alive = ps.filter(s => !players || players[s.playerId]?.alive)
+        await readyUp(alive, code, cats[round % cats.length])
+        const target = alive[round % alive.length]
+        const other = alive.find(s => s !== target)
+        await castVotes(code, alive.map(s => [s, s === target ? other : target]))
+        await wait(400)
     }
     ps[0].emit('GET_GAME_STATE', { roomCode: code })
     await wait(150)

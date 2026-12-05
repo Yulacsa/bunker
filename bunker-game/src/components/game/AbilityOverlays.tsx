@@ -58,7 +58,7 @@ export function RevoteOverlay({ closedCategories, onUse, onDecline }: { closedCa
                 <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '36px', color: 'var(--accent)', marginBottom: '8px' }}>{t('ВЕТО: ПЕРЕВИБОРИ')}</h2>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '20px', lineHeight: 1.6 }}>
                     {t('Тебе виключили, але в тебе є здібність.')}<br />
-                    {t('Відкрий одну закриту карту — і почнеться повторне голосування.')}<br />
+                    {t('Відкрий одну закриту картку — і почнеться повторне голосування.')}<br />
                     {t('Є 30 секунд, інакше виключення стане остаточним.')}
                 </div>
                 {!choosing ? (
@@ -68,7 +68,7 @@ export function RevoteOverlay({ closedCategories, onUse, onDecline }: { closedCa
                     </div>
                 ) : (
                     <>
-                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginBottom: '12px' }}>{t('Яку карту відкрити?')}</div>
+                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginBottom: '12px' }}>{t('Яку картку відкрити?')}</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                             {closedCategories.map(cat => (
                                 <button key={cat} className="btn sm" onClick={() => onUse(cat)}>{t(CAT_LABEL[cat])}</button>
