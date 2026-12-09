@@ -946,3 +946,11 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
 
 /* Найдовші слова (назва однієї фобії — 34 літери) переносяться, а не вилазять за край картки */
 .mci-val, .ec-val, .trait-val { min-width: 0; overflow-wrap: anywhere; }
+
+/* Телефон збільшує сторінку, коли торкаєшся поля з дрібним шрифтом (менше 16px), — і назад її доводиться зводити пальцями.
+   Тому на сенсорних екранах текст у полях — щонайменше 16px */
+@media (pointer: coarse) {
+  input:not([type='button']):not([type='submit']):not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select { font-size: 16px !important; }
+}

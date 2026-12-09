@@ -75,7 +75,7 @@ test('«Вето: Скасування» бачать усі', async () => {
     assert.equal((await seen)?.abilityName, 'Вето: Скасування')
 })
 
-test('4 гравці: підказка — після карток 1-го раунду, загроза — перед 2-м, звістка — після його карток, у кінці — вирок', async () => {
+test('4 гравці: підказка — після карток 1-го раунду, звістка — після карток 2-го, загроза — лише у фіналі разом із вироком', async () => {
     const ps = []
     for (let i = 0; i < 4; i++) ps.push(await connect(url, `t${130 + i}`, `threat-tab-${i}`))
     const code = await createRoom(ps[0], 'Х')
@@ -95,16 +95,10 @@ test('4 гравці: підказка — після карток 1-го рау
     const { PACK_DISASTER_DESCRIPTIONS, PACKS } = require('../packs')
     assert.equal(s.disasterDesc, DISASTER_DESCRIPTIONS[s.disaster] || PACK_DISASTER_DESCRIPTIONS[s.disaster])
 
-    // 4 гравці → виживуть 2, вибути мають 2: загроза — після першого виключення
-    const revealed = once(ps[1], 'THREAT_REVEALED')
+    // 4 гравці → виживуть 2, вибути мають 2: загроза — лише у фіналі
     await readyUp(ps, code)
     await castVotes(code, [[ps[0], ps[3]], [ps[1], ps[3]], [ps[2], ps[3]], [ps[3], ps[0]]])
-    const threat = await revealed
-    const full = [...THREATS, ...Object.values(PACKS).flatMap(p => p.threats)].find(t => t.text === threat?.text)
-    assert.ok(full)
-    const sign = THREAT_SIGNS.find(x => x.text === order[0][1].text)
-    assert.ok(sign.threats.includes(full.text), 'підказка підходить до загрози')
-    assert.equal(threat.helps, undefined, 'що допоможе — гравці не бачать')
+    await wait(100)
 
     const alive = ps.slice(0, 3)
     const final = once(ps[0], 'ROUND_RESULT')
@@ -112,9 +106,12 @@ test('4 гравці: підказка — після карток 1-го рау
     await castVotes(code, [[ps[0], ps[2]], [ps[1], ps[2]], [ps[2], ps[0]]])
     const r = await final
     assert.equal(r.gameOver, true)
-    assert.deepEqual(order.map(([e]) => e), ['THREAT_SIGN', 'VOTE_STARTED', 'THREAT_REVEALED', 'OUTSIDE_NEWS', 'VOTE_STARTED'])
+    assert.deepEqual(order.map(([e]) => e), ['THREAT_SIGN', 'VOTE_STARTED', 'OUTSIDE_NEWS', 'VOTE_STARTED'])
     assert.doesNotMatch(`${r.outside.truth} ${r.outside.newsTruth}`, /[Зз]вістки|одна/, 'звістка була одна')
-    assert.equal(r.threat, threat.text)
+    const full = [...THREATS, ...Object.values(PACKS).flatMap(p => p.threats)].find(t => t.text === r.threat)
+    assert.ok(full, 'загроза — у фіналі')
+    const sign = THREAT_SIGNS.find(x => x.text === order[0][1].text)
+    assert.ok(sign.threats.includes(full.text), 'підказка підходить до загрози')
     assert.ok(['high', 'medium', 'low'].includes(r.threatVerdict.chance))
     for (const m of r.threatVerdict.matches) assert.ok(full.helps.includes(m.what.split(' · ')[0]), m.what)
 })
@@ -124,8 +121,11 @@ test('розклад: за раз щось одне, підказка завжд
     for (let n = 4; n <= 30; n++) {
         const out = n - Math.ceil(n / 3)
         const p = storySchedule(out)
-        assert.equal(p.threat, out - 1, 'загроза — перед останнім раундом')
-        assert.ok(p.sign < p.threat)
+        if (out <= 2) assert.equal(p.threat, null, '4 гравці: загроза — лише у фіналі')
+        else {
+            assert.equal(p.threat, out - 1, 'загроза — перед останнім раундом')
+            assert.ok(p.sign < p.threat)
+        }
         assert.equal(new Set(p.news).size, p.news.length, 'звістки — у різних раундах')
         assert.ok(p.news.every(x => x >= 0 && x < out))
         if (p.signAfterCards) assert.ok(!p.news.includes(p.sign))
@@ -191,4 +191,21 @@ test('Заповнена кімната: хост бачить, хто не зм
     const i = await info
     assert.equal(i?.isVip, true)
     assert.equal(i.maxPlayers, 30)
+})
+
+test('«Грати знову» в тій самій кімнаті: катастрофа щоразу інша', async () => {
+    const ps = []
+    for (let i = 0; i < 4; i++) ps.push(await connect(url, `t${170 + i}`, `again-tab-${i}`))
+    const code = await createRoom(ps[0], 'Х')
+    for (let i = 1; i < 4; i++) { ps[i].emit('JOIN_ROOM', { roomCode: code, playerName: `З${i}` }); await wait(30) }
+    const seen = []
+    for (let game = 0; game < 6; game++) {
+        const started = once(ps[1], 'START_GAME')
+        ps[0].emit('START_GAME', { roomCode: code })
+        seen.push((await started).disaster)
+        const restarted = once(ps[1], 'GAME_RESTARTED')
+        ps[0].emit('RESTART_GAME', { roomCode: code })
+        await restarted
+    }
+    assert.equal(new Set(seen).size, seen.length, `катастрофи повторились: ${seen.join(' / ')}`)
 })

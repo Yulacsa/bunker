@@ -314,10 +314,11 @@ function setupOutside(random = Math.random) {
 /**
  * Коли що приходить, щоб не сипалося все одразу. Числа — скільки гравців уже вибуло (toEliminate — скільки має вибути).
  * Підказка й загроза — на початку раунду, звістки — посеред раунду, коли картки відкрили всі.
- * Вибуває лише двоє (4 гравці) — раундів два, тому звістка одна, а підказка теж чекає на картки першого раунду.
+ * Вибуває лише двоє (4 гравці) — раундів два: підказка після карток першого раунду, звістка — посеред другого,
+ * а сама загроза (threat: null) — лише у фіналі, щоб усе не сипалося разом.
  */
 function storySchedule(toEliminate) {
-    if (toEliminate <= 2) return { sign: 0, signAfterCards: true, news: [1], threat: 1 }
+    if (toEliminate <= 2) return { sign: 0, signAfterCards: true, news: [1], threat: null }
     return { sign: Math.floor(toEliminate / 2), signAfterCards: false, news: [toEliminate === 3 ? 0 : 1, toEliminate - 2], threat: toEliminate - 1 }
 }
 

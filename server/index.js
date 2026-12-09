@@ -1090,6 +1090,8 @@ function checkReadyToVote(roomCode, room) {
     advanceStory(roomCode, room)
     const status = getReadyStatus(room)
     if (status.readyIds.length > 0 && status.readyIds.length >= status.needed) {
+        // Звістка цього раунду не губиться, навіть якщо до голосування перейшли, не відкривши всіх карток
+        for (let i = 0; i < 3 && advanceStory(roomCode, room, { beforeVote: true }); i++);
         startVote(roomCode, room)
         return
     }
@@ -1512,34 +1514,36 @@ const eliminatedSoFar = (room) =>
     (room.startPlayerCount || Object.keys(room.players).length) - Object.values(room.players).filter(p => p.alive || p.id === room.pendingEliminatedId).length
 
 // Підказка, звістки й загроза: за раз приходить щось одне (розклад — storySchedule у deal.js)
-function advanceStory(roomCode, room) {
-    if (room.phase !== 'game' && room.phase !== 'vote') return
+// beforeVote: голосування вже починається — звістка цього раунду мусить прийти зараз, навіть якщо хтось не відкрив картку
+function advanceStory(roomCode, room, { beforeVote = false } = {}) {
+    if (room.phase !== 'game' && room.phase !== 'vote') return false
     const plan = storySchedule((room.startPlayerCount || Object.keys(room.players).length) - room.targetSurvivors)
     const out = eliminatedSoFar(room)
     // Картки цього раунду відкрили всі — час говорити
     const cardsOpen = room.phase === 'game' && !room.tieDecision && !room.pendingEliminatedId && !room.pendingRedirectData
-        && waitingFor(room).length === 0
+        && (beforeVote || waitingFor(room).length === 0)
 
     if (room.threat && !room.threatRevealed) {
-        // Перед останнім раундом: лишилося одне голосування, щоб на неї зважити
-        if (out >= plan.threat) {
+        // Перед останнім раундом: лишилося одне голосування, щоб на неї зважити (у грі на 4 — лише у фіналі)
+        if (plan.threat !== null && out >= plan.threat) {
             room.threatRevealed = true
             io.to(roomCode).emit('THREAT_REVEALED', { text: room.threat.text })
-            return
+            return true
         }
         if (room.threatSign && !room.signShown && (out > plan.sign || (out === plan.sign && (cardsOpen || !plan.signAfterCards)))) {
             room.signShown = true
             io.to(roomCode).emit('THREAT_SIGN', { text: room.threatSign })
-            return
+            return true
         }
     }
     const shown = room.outsideNewsShown || 0
     // Не більше однієї звістки за раунд
-    if (!room.outside || !cardsOpen || room.outsideNewsRound === room.round) return
-    if (shown >= plan.news.length || out < plan.news[shown]) return
+    if (!room.outside || !cardsOpen || room.outsideNewsRound === room.round) return false
+    if (shown >= plan.news.length || out < plan.news[shown]) return false
     room.outsideNewsShown = shown + 1
     room.outsideNewsRound = room.round
     io.to(roomCode).emit('OUTSIDE_NEWS', { text: room.outside.news[shown] })
+    return true
 }
 
 const survivorsWithCards = (room) =>
@@ -1785,10 +1789,14 @@ io.on('connection', (socket) => {
         // Катастрофа — до роздачі: доречні до неї картки трапляються трохи частіше
         // Набір карток обирається випадково: половина партій — класичні, решта — один із тематичних
         room.pack = Math.random() < 0.5 ? null : getRandom(Object.keys(PACKS))
-        // Тематичний набір — катастрофа з нього
+        // Тематичний набір — катастрофа з нього. Катастрофи попередніх партій цієї кімнати не повторюються
+        const recent = new Set(room.recentDisasters || [])
+        const fresh = (list) => (list.some(d => !recent.has(d)) ? list.filter(d => !recent.has(d)) : list)
+        if (room.pack && !Object.keys(PACKS[room.pack].disasters).some(d => !recent.has(d))) room.pack = null
         room.disaster = room.pack
-            ? getRandom(Object.keys(PACKS[room.pack].disasters))
-            : getRandom(room.gentle ? DISASTERS.filter(d => !SENSITIVE_DISASTERS.has(d)) : DISASTERS)
+            ? getRandom(fresh(Object.keys(PACKS[room.pack].disasters)))
+            : getRandom(fresh(room.gentle ? DISASTERS.filter(d => !SENSITIVE_DISASTERS.has(d)) : DISASTERS))
+        room.recentDisasters = [...(room.recentDisasters || []), room.disaster].slice(-20)
         // Чесна роздача (у кожного є і плюси, і мінуси); картки з попередніх партій цієї кімнати — в останню чергу
         const { hands, dealt } = dealHands(Object.keys(room.players), {
             adult: room.adultContent, gentle: room.gentle, disaster: room.disaster, seen: room.seenCards || {}, pack: room.pack,
