@@ -4,13 +4,22 @@ import { useGameStore } from '../store/gameStore'
 import type { Lang } from '../store/gameStore'
 import socket from '../lib/socket'
 import { inviteLink, shareOrCopy } from '../lib/share'
+import { isLanLink } from '../lib/server'
 import RulesModal, { RulesButton } from '../components/RulesModal'
 import GenderPicker from '../components/GenderPicker'
 import { PaymentTerms } from '../components/LegalLinks'
 import type { Gender } from '../store/gameStore'
 import { createCheckoutSession, getMe, formatPrice } from '../lib/api'
+import { getSession } from '../lib/session'
 import type { Price } from '../lib/api'
 import type { Bunker, Player } from '../types'
+import Logo from '../components/Logo'
+import { QRCodeSVG } from 'qrcode.react'
+import ConfirmDialog from '../components/game/ConfirmDialog'
+import Chat from '../components/Chat'
+import { useChat } from '../game/chat'
+import { rememberRoomClosed } from '../lib/roomClosed'
+import type { RoomClosedInfo } from '../lib/roomClosed'
 import { useT, tNow, useDocumentLang } from '../i18n'
 
 const FREE_MAX = 8 // ліміт безкоштовної кімнати до відповіді сервера (ROOM_INFO)
@@ -60,6 +69,9 @@ export default function LobbyPage() {
     const gender = useGameStore(s => s.gender)
     const myId = useGameStore(s => s.myId)
 
+    const chat = useChat()
+    const [confirmLeave, setConfirmLeave] = useState(false)
+    const [kickTarget, setKickTarget] = useState<Player | null>(null)
     const [players, setPlayers] = useState<Record<string, Player>>({})
     // Ліміти кімнати визначає сервер (за VIP того, хто її створив)
     const [roomIsVip, setRoomIsVip] = useState(false)
@@ -82,6 +94,7 @@ export default function LobbyPage() {
     const [fullAttempt, setFullAttempt] = useState('') // імʼя того, хто не зміг зайти
     const [price, setPrice] = useState<Price | null>(null)
     const [buying, setBuying] = useState(false)
+    const [isGuest, setIsGuest] = useState(false) // гість не може купити преміум — потрібен акаунт
     const [refreshRound, setRefreshRound] = useState(0) // «Перевірити ще раз» — новий цикл перевірок
     const [refreshGaveUp, setRefreshGaveUp] = useState(false)
 
@@ -91,10 +104,12 @@ export default function LobbyPage() {
             navigate('/home')
             return
         }
+        store.setNotice('')
 
         // При кожному (пере)підключенні: створюємо кімнату або повертаємось у свою
         const handleConnect = () => {
             setDisconnected(false)
+            setErrorMsg('')
             const { roomCode: code, playerName: name, isHost, gender: g, lang } = useGameStore.getState()
             if (code) {
                 socket.emit('JOIN_ROOM', { roomCode: code, playerName: name, gender: g })
@@ -103,13 +118,15 @@ export default function LobbyPage() {
             }
         }
 
-        socket.on('connect', handleConnect)
-        socket.on('disconnect', () => setDisconnected(true))
-        socket.on('connect_error', (err: Error) => setErrorMsg(
+        const handleConnectError = (err: Error) => setErrorMsg(
             err.message === 'too_many_connections'
                 ? tNow('Забагато відкритих вкладок гри — закрий зайві й онови сторінку')
                 : tNow('Не вдалося підключитися до сервера')
-        ))
+        )
+
+        socket.on('connect', handleConnect)
+        socket.on('disconnect', () => setDisconnected(true))
+        socket.on('connect_error', handleConnectError)
         if (socket.connected) handleConnect()
         else socket.connect()
 
@@ -137,7 +154,12 @@ export default function LobbyPage() {
         // Помилка при приєднанні
         socket.on('JOIN_ERROR', ({ message }: { message: string }) => {
             useGameStore.getState().setRoomCode('')
-            alert(message)
+            useGameStore.getState().setNotice(message)
+            navigate('/home')
+        })
+
+        socket.on('ROOM_CLOSED', (info: RoomClosedInfo) => {
+            rememberRoomClosed(info)
             navigate('/home')
         })
 
@@ -158,11 +180,13 @@ export default function LobbyPage() {
         return () => {
             socket.off('connect', handleConnect)
             socket.off('disconnect')
-            socket.off('connect_error')
+            // Саме свій обробник: без нього off зняв би й повторне підключення з lib/socket.ts
+            socket.off('connect_error', handleConnectError)
             socket.off('ROOM_CREATED')
             socket.off('ROOM_INFO')
             socket.off('PLAYERS_UPDATE')
             socket.off('JOIN_ERROR')
+            socket.off('ROOM_CLOSED')
             socket.off('ACTION_ERROR')
             socket.off('ROOM_FULL_ATTEMPT')
             socket.off('START_GAME')
@@ -184,8 +208,8 @@ export default function LobbyPage() {
 
     const playerList = Object.values(players)
     const amHost = myId ? (players[myId]?.isHost ?? false) : isHostStore
-    const maxSlots = roomIsVip ? Math.min(maxPlayers, Math.max(8, playerList.length + 2)) : maxPlayers
-    const slots = Math.max(maxSlots, playerList.length)
+    const maxSlots = roomIsVip ? Math.max(8, Math.ceil((playerList.length + 1) / 4) * 4) : maxPlayers
+    const slots = Math.max(Math.min(maxSlots, maxPlayers), playerList.length)
     const limitLabel = maxPlayers
 
     // Хост безкоштовної кімнати може розширити її преміумом, коли місць забракло
@@ -194,6 +218,7 @@ export default function LobbyPage() {
 
     useEffect(() => {
         if (!showUpgrade || price) return
+        getSession().then(s => setIsGuest(!!s?.isGuest))
         getMe().then(me => setPrice(me.price)).catch(() => {})
     }, [showUpgrade, price])
 
@@ -240,23 +265,53 @@ export default function LobbyPage() {
     return (
         <div className="screen lobby-screen">
             {showRules && <RulesModal onClose={() => setShowRules(false)} />}
+            {confirmLeave && (
+                <ConfirmDialog
+                    title={t('ЗАКРИТИ КІМНАТУ?')}
+                    text={t('Кімнату створено тобою: якщо вийдеш, вона закриється для всіх.')}
+                    confirmLabel={t('Так, вийти')}
+                    cancelLabel={t('Залишитись')}
+                    tone="danger"
+                    onConfirm={leaveRoom}
+                    onCancel={() => setConfirmLeave(false)}
+                />
+            )}
+            {kickTarget && (
+                <ConfirmDialog
+                    title={t('ПРИБРАТИ ГРАВЦЯ')}
+                    text={t('{name} вийде з кімнати й не зможе повернутися.', { name: kickTarget.name })}
+                    confirmLabel={t('Прибрати')}
+                    tone="danger"
+                    onConfirm={() => { socket.emit('KICK_PLAYER', { roomCode, targetId: kickTarget.id }); setKickTarget(null) }}
+                    onCancel={() => setKickTarget(null)}
+                />
+            )}
 
             <div className="lobby-wrap">
                 <header className="lobby-top">
-                    <div className="lobby-logo">{t('БУНКЕР')}</div>
+                    <Logo small />
                     <div className="lobby-top-actions">
                         <RulesButton onClick={() => setShowRules(true)} />
-                        <button className="btn sm grey" onClick={leaveRoom}>{t('← Вийти')}</button>
+                        <button className="btn sm grey" onClick={() => players[myId]?.isCreator && playerList.length > 1 ? setConfirmLeave(true) : leaveRoom()}>{t('← Вийти')}</button>
                     </div>
                 </header>
 
                 <section className="lobby-card lobby-code">
                     <div className="lobby-label">{t('Код кімнати')}</div>
                     <div className="lobby-code-value">{roomCode || '…'}</div>
-                    {roomCode && <button className="btn sm" onClick={invite}>{t('🔗 Запросити друзів')}</button>}
+                    {roomCode && (
+                        <>
+                            <div className="lobby-qr">
+                                <QRCodeSVG value={inviteLink(roomCode)} size={148} marginSize={2} title={t('QR-код для входу в кімнату')} />
+                            </div>
+                            <div className="lobby-hint">{t('Друзі поруч? Нехай наведуть камеру телефона на код')}</div>
+                            <button className="btn sm" onClick={invite}>{t('🔗 Запросити друзів')}</button>
+                        </>
+                    )}
                     <div className="lobby-hint" role="status">
                         {inviteStatus || t('Надішли посилання в чат — друзі потраплять одразу в кімнату')}
                     </div>
+                    {roomCode && isLanLink() && <div className="lobby-hint">{t('Гра запущена на цьому компʼютері: зайти можна лише з тієї самої мережі Wi-Fi')}</div>}
                     <div className={`lobby-badge${roomIsVip ? ' vip' : ''}`}>
                         {roomIsVip ? t('★ Преміум-кімната · до {n} гравців', { n: maxPlayers }) : t('Безкоштовна кімната · до {n} гравців', { n: maxPlayers })}
                         {isPublic && ' · ' + t('🌍 публічна')}
@@ -303,11 +358,16 @@ export default function LobbyPage() {
                                     <div className="slot-name">{p.name}{p.isHost ? ' 👑' : ''}</div>
                                     {p.connected === false && <div className="slot-you" style={{ color: 'var(--text3)' }}>{t('відключився')}</div>}
                                     {p.id === myId && <div className="slot-you">{t('це ти')}</div>}
+                                    {amHost && p.id !== myId && (
+                                        <button type="button" className="slot-kick" aria-label={t('Прибрати: {name}', { name: p.name })} title={t('Прибрати: {name}', { name: p.name })} onClick={() => setKickTarget(p)}>✕</button>
+                                    )}
                                 </div>
                             )
                         })}
                     </div>
                 </section>
+
+                {isPublic && <Chat roomCode={roomCode} myId={myId} messages={chat.messages} error={chat.error} canWrite />}
 
                 {amHost && (
                     <section className="lobby-card">
@@ -318,7 +378,7 @@ export default function LobbyPage() {
                             ) : (
                                 <div className="lobby-hint" style={{ padding: '4px 0' }}>{t('★ Режим здібностей — лише в преміум-кімнаті')}</div>
                             )}
-                            <Toggle on={isPublic} onChange={togglePublic} label={t('🌍 Публічна кімната')} hint={t('Її побачать у «Знайти гру» — зможуть зайти незнайомі люди')} />
+                            <Toggle on={isPublic} onChange={togglePublic} label={t('🌍 Публічна кімната')} hint={t('Зможуть зайти незнайомі люди. У кімнаті зʼявиться чат')} />
                             {isPublic
                                 ? <div className="lobby-hint" style={{ padding: '4px 0' }}>{t('Картки 18+ у публічній кімнаті вимкнено')}</div>
                                 : <Toggle on={adultContent} onChange={setAdultContent} label={t('Карти 18+')} hint={t('Дорослі карти й важкі теми: насильство, наркотики, алкоголь')} />}
@@ -345,11 +405,17 @@ export default function LobbyPage() {
                                 {fullAttempt && <div style={{ color: 'var(--text)' }}>{t('{name} хотів(-ла) зайти, але місць немає', { name: fullAttempt })}</div>}
                                 {payment === 'cancel' && <div>{t('Оплату скасовано — кімната лишилась безкоштовною')}</div>}
                                 <div>{t('★ Преміум розширить кімнату до 30 гравців і відкриє режим здібностей')}</div>
-                                <button className="btn sm" style={{ marginTop: '6px' }} onClick={expandRoom} disabled={buying}>
-                                    {buying ? t('Відкриваємо оплату…') : price ? t('Розширити кімнату — {price}', { price: formatPrice(price) }) : t('Розширити кімнату')}
-                                </button>
-                                <div style={{ color: 'var(--text3)', marginTop: '4px' }}>{t('Гравці зачекають у лобі, поки ти оплачуєш')}</div>
-                                <PaymentTerms />
+                                {isGuest ? (
+                                    <div style={{ color: 'var(--text3)', marginTop: '4px' }}>{t('Для преміуму потрібен акаунт: створи його на головній, а потім — нову кімнату')}</div>
+                                ) : (
+                                    <>
+                                        <button className="btn sm" style={{ marginTop: '6px' }} onClick={expandRoom} disabled={buying}>
+                                            {buying ? t('Відкриваємо оплату…') : price ? t('Розширити кімнату — {price}', { price: formatPrice(price) }) : t('Розширити кімнату')}
+                                        </button>
+                                        <div style={{ color: 'var(--text3)', marginTop: '4px' }}>{t('Гравці зачекають у лобі, поки ти оплачуєш')}</div>
+                                        <PaymentTerms />
+                                    </>
+                                )}
                             </>
                         )}
                     </div>

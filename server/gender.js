@@ -11,8 +11,10 @@ function feminine(stem, suffix) {
     switch (suffix) {
         case '-ла':
             if (/шов$/.test(stem)) return stem.replace(/шов$/, 'шла') // вийшов → вийшла
+            if (/вів$/.test(stem)) return stem.replace(/вів$/, 'вела') // провів → провела
+            if (/тік$/.test(stem)) return stem.replace(/тік$/, 'текла') // утік → утекла
             if (/в$/.test(stem)) return stem.slice(0, -1) + 'ла' //      пережив → пережила
-            return stem + 'ла' //                                          утік → утікла
+            return stem + 'ла' //                                          спас → спасла
         case '-лась': return stem.replace(/вся$/, 'лась') //            вчився → вчилась
         case '-а':
             if (stem === 'самоук') return 'самоучка'

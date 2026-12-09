@@ -5,7 +5,7 @@ import { useT } from '../../i18n'
 export default function BunkerInfo({ bunker }: { bunker: Bunker }) {
     const t = useT()
     const item = (label: string, value: string) => (
-        <span style={{ whiteSpace: 'nowrap' }}>
+        <span style={{ textAlign: 'center' }}>
             <span style={{ color: 'var(--text3)' }}>{label}: </span>{value}
         </span>
     )
@@ -17,7 +17,7 @@ export default function BunkerInfo({ bunker }: { bunker: Bunker }) {
             {item(t('Запаси'), bunker.supplies)}
             {item(t('Є'), bunker.rooms.join(', '))}
             {bunker.trait && item(t('Особливість'), bunker.trait)}
-            <span style={{ flexBasis: '100%', textAlign: 'center', color: 'var(--text3)' }}>
+            <span className="info-hint" style={{ flexBasis: '100%', textAlign: 'center', color: 'var(--text3)' }}>
                 {t('Доводь, чим ти корисний(-на) саме для цього бункера')}
             </span>
         </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AbilityStats, ScreenPhase, ReadyStatus } from '../../game/data'
+import type { AbilityStats, ScreenPhase } from '../../game/data'
 import { RulesButton } from '../RulesModal'
 import { useT } from '../../i18n'
 
@@ -12,21 +12,18 @@ type Props = {
     phase: ScreenPhase
     amAlive: boolean
     amHost: boolean
-    amReady: boolean
-    mustRevealFirst: boolean
-    ready: ReadyStatus | null
-    onToggleReady: () => void
     onSurrender: () => void
     onNewLobby: () => void
     onLeave: () => void
+    onKick: () => void
     onRules: () => void
     // Лише в режимі здібностей
     abilityStats: AbilityStats | null
 }
 
-// Шапка гри: цифри партії, головна кнопка «Готовий» і меню «⋯» з рідкісними діями
+// Шапка гри: цифри партії й меню «⋯» з рідкісними діями
 export default function GameHeader(props: Props) {
-    const { phase, amAlive, amHost, amReady, mustRevealFirst, ready } = props
+    const { phase, amAlive, amHost } = props
     const [menuOpen, setMenuOpen] = useState(false)
     const t = useT()
 
@@ -36,11 +33,11 @@ export default function GameHeader(props: Props) {
             <div className="bi-val" style={color ? { color } : undefined}>{value}</div>
         </div>
     )
-    const divider = <div style={{ width: '1px', height: '30px', background: 'var(--border)' }} />
+    const divider = <div className="bi-divider" />
 
     return (
         <div className="bunker-info">
-            {stat(t('Кімната'), props.roomCode)}
+            <div className="bi-room">{stat(t('Кімната'), props.roomCode)}</div>
             {divider}
             {stat(t('Раунд'), props.round)}
             {divider}
@@ -50,23 +47,11 @@ export default function GameHeader(props: Props) {
             {props.abilityStats && props.abilityStats.total > 0 && (
                 <>
                     {divider}
-                    {stat(t('★ Здібності'), <>{props.abilityStats.total - props.abilityStats.used} <span style={{ fontSize: '12px', color: 'var(--text3)' }}>{t('ще не використано з {n}', { n: props.abilityStats.total })}</span></>, 'var(--accent)')}
+                    {stat(t('★ Здібності'), <>{props.abilityStats.total - props.abilityStats.used} <span style={{ fontSize: '12px', color: 'var(--text3)' }}>{t('з {n}', { n: props.abilityStats.total })}</span></>, 'var(--accent)')}
                 </>
             )}
 
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                {/* Головна дія раунду — велика і помітна */}
-                {phase === 'game' && amAlive && (
-                    <button
-                        className={`btn ready-main${amReady ? ' on' : ''}`}
-                        onClick={props.onToggleReady}
-                        disabled={mustRevealFirst}
-                        aria-pressed={amReady}
-                    >
-                        {amReady ? t('✓ Готовий') : mustRevealFirst ? t('Спершу відкрий картку') : t('Готовий до голосування')}
-                        {ready && ` (${ready.readyIds.length}/${ready.needed})`}
-                    </button>
-                )}
+            <div className="bi-actions">
                 {!amAlive && (
                     <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)' }}>
                         {t('Тебе вигнано — ти спостерігаєш')}
@@ -91,6 +76,9 @@ export default function GameHeader(props: Props) {
                             )}
                             {amHost && (
                                 <button role="menuitem" onClick={props.onNewLobby}>{t('↺ Нове лобі')}</button>
+                            )}
+                            {amHost && (
+                                <button role="menuitem" onClick={props.onKick}>{t('✕ Прибрати гравця')}</button>
                             )}
                             <button role="menuitem" onClick={props.onLeave}>{t('← Вийти з гри')}</button>
                         </div>

@@ -1,5 +1,7 @@
-import { CATEGORIES, CAT_LABEL } from '../../game/data'
-import type { AbilityEvent, RoundResult, VoteBreakdownEntry } from '../../game/data'
+import type { ReactNode } from 'react'
+import { CATEGORIES, CAT_LABEL, noBreak } from '../../game/data'
+import type { AbilityEvent, RoundResult, VoteCountEntry } from '../../game/data'
+import CardHint from './CardHint'
 import { useT } from '../../i18n'
 
 const sectionTitle = { fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '6px' } as const
@@ -10,18 +12,25 @@ const CHANCE = {
     low: { label: 'низькі', color: 'var(--red2)' },
 } as const
 
-function VoteBreakdown({ items }: { items?: VoteBreakdownEntry[] }) {
+// Заголовок фіналу залежить від шансів команди
+const FINAL = {
+    high: { title: 'БУНКЕР ВРЯТОВАНО!', text: 'Команда має все, щоб упоратися із загрозою' },
+    medium: { title: 'БУНКЕР ТРИМАЄТЬСЯ', text: 'Шанс є, але буде нелегко' },
+    low: { title: 'БУНКЕР НА МЕЖІ', text: 'Проти цієї загрози команді бракує потрібного' },
+} as const
+
+// Кількість голосів видно лише за нічиєї. Хто за кого голосував — таємниця завжди
+function VoteCounts({ items }: { items?: VoteCountEntry[] }) {
     const t = useT()
     if (!items || items.length === 0) return null
     return (
         <div style={{ width: '100%', marginBottom: '14px' }}>
-            <div style={sectionTitle}>{t('— Хто за кого голосував —')}</div>
+            <div style={sectionTitle}>{t('— Скільки голосів проти —')}</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {items.map((v, i) => (
                     <div key={i} style={line}>
-                        <span style={{ color: 'var(--accent)' }}>{v.voterName}</span>
-                        <span style={{ color: 'var(--text3)' }}> → </span>
-                        <span style={{ color: 'var(--red2)' }}>{v.targetName}</span>
+                        <span style={{ color: 'var(--accent)' }}>{v.name}</span>
+                        <span style={{ color: 'var(--text3)' }}>: </span>{v.votes}
                     </div>
                 ))}
             </div>
@@ -53,22 +62,26 @@ type Props = {
     result: RoundResult
     revoteAvailable: boolean
     amHost: boolean
+    // Чат публічної кімнати — щоб обговорити фінал
+    chat?: ReactNode
     onClose: () => void
     onPlayAgain: () => void
     onHome: () => void
 }
 
 // Оверлей після голосування: кінець гри / нічия / хто вибуває
-export default function RoundResultOverlay({ result, revoteAvailable, amHost, onClose, onPlayAgain, onHome }: Props) {
+export default function RoundResultOverlay({ result, revoteAvailable, amHost, chat, onClose, onPlayAgain, onHome }: Props) {
     const t = useT()
+    const chance = result.threatVerdict?.chance ?? 'medium'
     return (
         <div className="overlay show" role="dialog" aria-modal="true" aria-label={t('Результат раунду')}>
-            <div className="overlay-inner">
+            <div className={`overlay-inner${result.gameOver ? ' wide' : ''}`}>
                 {result.gameOver ? (
                     <>
-                        <div className="winner-title">{t('БУНКЕР ВРЯТОВАНИЙ!')}</div>
-                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '12px' }}>{t('Вижили:')}</div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '20px' }}>
+                        <div className={`winner-title ${chance}`}>{t(FINAL[chance].title)}</div>
+                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--text)', marginBottom: '14px', textAlign: 'center' }}>{t(FINAL[chance].text)}</div>
+                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '12px', textAlign: 'center' }}>{t('Вижили:')}</div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginBottom: '20px' }}>
                             {result.survivors.map(name => (
                                 <div key={name} style={{ background: 'var(--surface)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '8px 16px', fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--accent)' }}>{name}</div>
                             ))}
@@ -84,15 +97,19 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, on
                                         </div>
                                         {result.threatVerdict.matches.length > 0 ? (
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '6px' }}>
+                                                <div style={{ ...line, color: 'var(--text3)' }}>{t('Хто і що допоможе:')}</div>
                                                 {result.threatVerdict.matches.map((m, i) => (
                                                     <div key={i} style={line}>
-                                                        <span style={{ color: 'var(--accent)' }}>{m.who}</span>
-                                                        <span style={{ color: 'var(--text3)' }}>: </span>{m.what}
+                                                        <span style={{ color: 'var(--accent)' }}>✓ {m.who}</span>
+                                                        <span style={{ color: 'var(--text3)' }}> — {m.cat ? `${t(CAT_LABEL[m.cat]).toLowerCase()}: ` : ''}</span>{m.what}
                                                     </div>
                                                 ))}
                                             </div>
                                         ) : (
                                             <div style={{ ...line, marginBottom: '6px' }}>{t('Ні в кого з тих, хто вижив, немає того, що допомогло б')}</div>
+                                        )}
+                                        {result.threatVerdict.allies && (
+                                            <div style={{ ...line, marginBottom: '6px' }}><span style={{ color: 'var(--accent)' }}>✓ {t('Люди ззовні')}</span> {t('— знайшлися й допоможуть')}</div>
                                         )}
                                         {result.threatVerdict.troubles && result.threatVerdict.troubles.length > 0 && (
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '6px' }}>
@@ -125,7 +142,7 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, on
                                                 ))}
                                             </div>
                                         )}
-                                        <div style={{ ...line, color: 'var(--text3)', lineHeight: 1.5 }}>{t('Не згодні з вироком? Доведіть одне одному, хто б іще впорався!')}</div>
+                                        <div style={{ ...line, color: 'var(--text3)', lineHeight: 1.5 }}>{t('Гра перевірила картки тих, хто вижив, і сам бункер. Що більше корисного проти цієї загрози, то вищі шанси.')} {t('Не згодні з вироком? Доведіть одне одному, хто б іще впорався!')}</div>
                                     </>
                                 ) : (
                                     <div style={{ ...line, color: 'var(--text3)', lineHeight: 1.5 }}>
@@ -148,6 +165,15 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, on
                             <div style={{ width: '100%', border: '1px solid var(--border2)', borderRadius: '4px', padding: '12px 14px', marginBottom: '16px', background: 'rgba(0,0,0,0.25)' }}>
                                 <div style={{ ...sectionTitle, color: 'var(--accent)' }}>{t('📻 Зовнішній світ')}</div>
                                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--text)' }}>{result.outside.truth}</div>
+                                {result.outside.ending && (
+                                    <div style={{ ...line, marginTop: '6px', lineHeight: 1.5 }}>
+                                        {result.outside.ending}
+                                        {result.outside.helpers.slice(0, 3).map((h, i) => (
+                                            <span key={i}>{i > 0 ? ';' : ''} <span style={{ color: 'var(--accent)' }}>{h.who}</span> — {noBreak(h.what)}</span>
+                                        ))}
+                                    </div>
+                                )}
+                                {result.outside.newsTruth && <div style={{ ...line, color: 'var(--text3)', marginTop: '4px' }}>{result.outside.newsTruth}</div>}
                             </div>
                         )}
                         {result.roundLog && result.roundLog.length > 0 && (
@@ -174,13 +200,14 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, on
                                         {CATEGORIES.map(cat => (
                                             <div key={cat} className="elim-card" style={{ borderColor: player.alive ? 'var(--accent)' : 'var(--border)' }}>
                                                 <div className="ec-cat">{t(CAT_LABEL[cat])}</div>
-                                                <div className="ec-val">{result.allRevealedCards?.[player.id]?.[cat] ?? '—'}</div>
+                                                <div className="ec-val">{noBreak(result.allRevealedCards?.[player.id]?.[cat]) ?? '—'}<CardHint value={result.allRevealedCards?.[player.id]?.[cat]} /></div>
                                             </div>
                                         ))}
                                     </div>
                                 </div>
                             ))}
                         </div>
+                        {chat && <div style={{ width: '100%', marginBottom: '16px', textAlign: 'left' }}>{chat}</div>}
                         {!amHost && (
                             <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '12px' }}>
                                 {t('Чекаємо, поки хост почне нову гру — склад той самий')}
@@ -211,7 +238,7 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, on
                                 {t('Жоден голос не зарахувався — голосуємо знову, коли більшість буде готова')}
                             </div>
                         )}
-                        <VoteBreakdown items={result.voteBreakdown} />
+                        <VoteCounts items={result.voteCounts} />
                         <AbilityEventsList items={result.abilityEvents} />
                         <button className="btn" onClick={onClose} autoFocus>{result.tieDecision ? t('До вибору') : t('Зрозуміло')}</button>
                     </>
@@ -224,7 +251,7 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, on
                                 {CATEGORIES.map(cat => (
                                     <div key={cat} className="elim-card">
                                         <div className="ec-cat">{t(CAT_LABEL[cat])}</div>
-                                        <div className="ec-val">{result.eliminatedCards?.[cat] ?? '—'}</div>
+                                        <div className="ec-val">{noBreak(result.eliminatedCards?.[cat]) ?? '—'}<CardHint value={result.eliminatedCards?.[cat]} /></div>
                                     </div>
                                 ))}
                             </div>
@@ -242,7 +269,6 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, on
                                 {t('★ У виключеного гравця є здібність — перевибори можливі')}
                             </div>
                         )}
-                        <VoteBreakdown items={result.voteBreakdown} />
                         <AbilityEventsList items={result.abilityEvents} />
                         <button className="btn" onClick={onClose} autoFocus>{t('Продовжити')}</button>
                     </>

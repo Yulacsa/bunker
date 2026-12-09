@@ -19,8 +19,10 @@ type GameStore = {
     players: Record<string, Player>
     disaster: string
     bunker: Bunker | null
+    notice: string      // чому кімната закрилась — показуємо на головній
 
     setMyId: (id: string) => void
+    setNotice: (notice: string) => void
     setRoomCode: (code: string) => void
     setPlayerName: (name: string) => void
     setGender: (gender: Gender) => void
@@ -45,8 +47,10 @@ export const useGameStore = create<GameStore>()(
             players: {},
             disaster: '',
             bunker: null,
+            notice: '',
 
             setMyId: (id) => set({ myId: id }),
+            setNotice: (notice) => set({ notice }),
             setRoomCode: (code) => set({ roomCode: code }),
             setPlayerName: (name) => set({ playerName: name }),
             setGender: (gender) => set({ gender }),

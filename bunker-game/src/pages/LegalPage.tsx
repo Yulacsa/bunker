@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { API_URL } from '../lib/server'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { legalDoc, LEGAL_TITLES } from '../legal/documents'
 import type { LegalDocId } from '../legal/documents'
@@ -9,7 +10,6 @@ import LanguageSwitcher from '../components/LanguageSwitcher'
 import { useT, useDocumentLang } from '../i18n'
 import { useGameStore } from '../store/gameStore'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 const IDS = Object.keys(LEGAL_TITLES) as LegalDocId[]
 
 // Оферта, конфіденційність, повернення, контакти — відкриваються без входу в акаунт

@@ -11,7 +11,7 @@ export default function OutsideNewsBanner({ news }: { news: string[] }) {
                     <span style={{ color: 'var(--text)' }}>{text}</span>
                 </div>
             ))}
-            <div style={{ color: 'var(--text3)' }}>{t('Правда це чи пастка — зʼясується в кінці. Кого варто взяти, щоб шукати інших людей?')}</div>
+            <div className="info-hint" style={{ color: 'var(--text3)' }}>{t('Правда це чи пастка — зʼясується в кінці. Кого варто взяти, щоб шукати інших людей?')}</div>
         </div>
     )
 }

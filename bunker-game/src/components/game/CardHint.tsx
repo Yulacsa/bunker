@@ -1,25 +1,34 @@
 import { useState } from 'react'
-import type { MouseEvent } from 'react'
+import type { KeyboardEvent, MouseEvent } from 'react'
 import { useCardHint } from '../../game/data'
 import { useT } from '../../i18n'
 
-// Кнопка ⓘ біля незрозумілої картки: по тапу показує одне речення пояснення.
-// Клік не «провалюється» в картку гравця (там вибір для голосування)
+// Сама кнопка ⓘ. Клік і Enter не «провалюються» в картку гравця (там вибір для голосування)
+export function HintButton({ value, open, onToggle }: { value: string; open: boolean; onToggle: () => void }) {
+    const t = useT()
+    return (
+        <button
+            type="button"
+            className="card-hint-btn"
+            onClick={(e: MouseEvent) => { e.stopPropagation(); onToggle() }}
+            onKeyDown={(e: KeyboardEvent) => e.stopPropagation()}
+            aria-expanded={open}
+            aria-label={t('Що таке «{value}»?', { value })}
+            title={t('Пояснення')}
+        >
+            ⓘ
+        </button>
+    )
+}
+
+// ⓘ біля незрозумілої картки: по тапу показує одне речення пояснення. Немає пояснення — немає й кнопки
 export default function CardHint({ value }: { value: string | undefined }) {
     const hint = useCardHint(value)
     const [open, setOpen] = useState(false)
-    const t = useT()
-    if (!hint) return null
-
-    const toggle = (e: MouseEvent) => {
-        e.stopPropagation()
-        setOpen(v => !v)
-    }
+    if (!hint || !value) return null
     return (
         <>
-            <button type="button" className="card-hint-btn" onClick={toggle} aria-expanded={open} aria-label={t('Що таке «{value}»?', { value: value ?? '' })} title={t('Пояснення')}>
-                ⓘ
-            </button>
+            <HintButton value={value} open={open} onToggle={() => setOpen(v => !v)} />
             {open && <span className="card-hint" role="note">{hint}</span>}
         </>
     )

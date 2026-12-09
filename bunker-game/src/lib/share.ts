@@ -1,8 +1,11 @@
+import { publicOrigin } from './server'
+
 // Поділитися: на телефоні — системне меню (Telegram, Viber…), на компʼютері — копія в буфер обміну
 export type ShareResult = 'shared' | 'copied' | 'failed'
 
 export async function shareOrCopy(text: string, url?: string): Promise<ShareResult> {
-    if (navigator.share) {
+    // На компʼютері системне вікно «Поділитися» лише заважає — там зручніше вставити посилання в чат
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
         try {
             await navigator.share({ title: 'BUNKER', text, url })
             return 'shared'
@@ -21,7 +24,7 @@ export async function shareOrCopy(text: string, url?: string): Promise<ShareResu
 
 // Посилання, яке відкриває кімнату одразу
 export function inviteLink(roomCode: string): string {
-    return `${window.location.origin}/join/${roomCode}`
+    return `${publicOrigin()}/join/${roomCode}`
 }
 
 // Безпечна адреса повернення після входу: лише наші сторінки, не чужі сайти

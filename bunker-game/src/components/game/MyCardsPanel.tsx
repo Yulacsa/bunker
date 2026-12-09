@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { CardCategory } from '../../types'
-import { CATEGORIES, CAT_ICON, CAT_LABEL, useCardHint } from '../../game/data'
+import { CATEGORIES, CAT_ICON, CAT_LABEL, noBreak, useCardHint } from '../../game/data'
 import type { CardValues } from '../../game/data'
+import CardHint, { HintButton } from './CardHint'
 import { useT } from '../../i18n'
 
 type Props = {
@@ -14,10 +15,42 @@ type Props = {
     onReveal: (category: CardCategory) => void
 }
 
-// Пояснення до своєї картки — одразу текстом (кнопка всередині кнопки-картки неможлива)
-function MyHint({ value }: { value: string | undefined }) {
+type MyCardProps = {
+    category: CardCategory
+    value: string | undefined
+    isOpen: boolean
+    canRevealMore: boolean
+    isBlockedReveal: boolean
+    onSelect: () => void
+}
+
+// Одна моя картка. ⓘ лежить поруч із кнопкою картки, а не в ній: кнопка в кнопці не працює
+function MyCard({ category, value, isOpen, canRevealMore, isBlockedReveal, onSelect }: MyCardProps) {
+    const [hintOpen, setHintOpen] = useState(false)
     const hint = useCardHint(value)
-    return hint ? <div className="mci-hint">ⓘ {hint}</div> : null
+    const t = useT()
+    const canClick = !isOpen && canRevealMore
+    return (
+        <div className="my-card-wrap">
+            {/* Справжня кнопка: працює з клавіатури й екранним читачем */}
+            <button
+                type="button"
+                className={`my-card-item ${isOpen ? 'open' : ''}`}
+                onClick={onSelect}
+                disabled={!canClick}
+                aria-label={`${t(CAT_LABEL[category])}: ${value ?? '?'}${isOpen ? ' ' + t('(відкрита)') : ''}`}
+                style={{ cursor: canClick ? 'pointer' : 'default', opacity: !canRevealMore && !isOpen ? 0.6 : 1 }}
+            >
+                <div className="mci-cat">{CAT_ICON[category]} {t(CAT_LABEL[category])}</div>
+                <div className={`mci-val${value?.startsWith('★') ? ' legendary' : ''}`}>{noBreak(value) ?? '?'}</div>
+                {hint && hintOpen && <div className="card-hint" role="note">{hint}</div>}
+                <div className={`mci-status ${isOpen ? 'open' : ''}`}>
+                    {isOpen ? t('✓ відкрита') : isBlockedReveal ? t('відкриття заблоковано') : !canRevealMore ? t('ліміт цього раунду') : t('натисни, щоб відкрити')}
+                </div>
+            </button>
+            {hint && value && <HintButton value={value} open={hintOpen} onToggle={() => setHintOpen(v => !v)} />}
+        </div>
+    )
 }
 
 // «Мої картки»: обрати закриту картку → підтвердити → вона відкривається всім
@@ -50,9 +83,9 @@ export default function MyCardsPanel({ myCards, myRevealed, canRevealMore, isBlo
                             {CAT_ICON[selected]} {t(CAT_LABEL[selected])}
                         </div>
                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '16px', color: 'var(--accent)' }}>
-                            {myCards[selected]}
+                            {noBreak(myCards[selected])}
+                            <CardHint value={myCards[selected]} />
                         </div>
-                        <MyHint value={myCards[selected]} />
                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginTop: '8px' }}>
                             {t('Показати всім гравцям?')}
                         </div>
@@ -66,29 +99,17 @@ export default function MyCardsPanel({ myCards, myRevealed, canRevealMore, isBlo
                 </div>
             ) : (
                 <div className="my-cards">
-                    {CATEGORIES.map(cat => {
-                        const isOpen = !!myRevealed[cat]
-                        const canClick = !isOpen && canRevealMore
-                        return (
-                            // Справжня кнопка: працює з клавіатури й екранним читачем
-                            <button
-                                type="button"
-                                key={cat}
-                                className={`my-card-item ${isOpen ? 'open' : ''}`}
-                                onClick={() => setSelected(cat)}
-                                disabled={!canClick}
-                                aria-label={`${t(CAT_LABEL[cat])}: ${myCards[cat] ?? '?'}${isOpen ? ' ' + t('(відкрита)') : ''}`}
-                                style={{ cursor: canClick ? 'pointer' : 'default', opacity: !canRevealMore && !isOpen ? 0.6 : 1 }}
-                            >
-                                <div className="mci-cat">{CAT_ICON[cat]} {t(CAT_LABEL[cat])}</div>
-                                <div className={`mci-val${myCards[cat]?.startsWith('★') ? ' legendary' : ''}`}>{myCards[cat] ?? '?'}</div>
-                                <MyHint value={myCards[cat]} />
-                                <div className={`mci-status ${isOpen ? 'open' : ''}`}>
-                                    {isOpen ? t('✓ відкрита') : isBlockedReveal ? t('відкриття заблоковано') : !canRevealMore ? t('ліміт цього раунду') : t('натисни, щоб розкрити')}
-                                </div>
-                            </button>
-                        )
-                    })}
+                    {CATEGORIES.map(cat => (
+                        <MyCard
+                            key={cat}
+                            category={cat}
+                            value={myCards[cat]}
+                            isOpen={!!myRevealed[cat]}
+                            canRevealMore={canRevealMore}
+                            isBlockedReveal={isBlockedReveal}
+                            onSelect={() => setSelected(cat)}
+                        />
+                    ))}
                 </div>
             )}
         </>

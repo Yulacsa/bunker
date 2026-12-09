@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import supabase from '../lib/supabase'
 import PasswordInput from '../components/PasswordInput'
+import Logo from '../components/Logo'
 import { useT, useDocumentLang } from '../i18n'
 
 const MIN_PASSWORD_LENGTH = 6
@@ -82,7 +83,7 @@ export default function ResetPasswordPage() {
     return (
         <div className="screen">
             <div className="logo-block">
-                <h1 className="logo">{t('БУНКЕР')}</h1>
+                <Logo />
                 <p className="subtitle">{t('новий пароль')}</p>
             </div>
 

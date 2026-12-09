@@ -1,11 +1,10 @@
 // Спільні дані й типи екрана гри
-import type { CardCategory, Player } from '../types'
-
 import { createContext, useContext } from 'react'
+import type { CardCategory, Player } from '../types'
 
 export const CATEGORIES: CardCategory[] = ['Вік', 'Професія', 'Здоровя', 'Хобі', 'Багаж', 'Знання', 'Факт', 'Фобія']
 
-// Як показувати назву категорії (ключ на сервері — без апострофа; «Факт» — про характер, минуле й секрети)
+// Як показувати назву категорії (ключ на сервері — без апострофа; «Факт» — минуле, звички, секрети)
 export const CAT_LABEL: Record<string, string> = {
     'Вік': 'Вік',
     'Професія': 'Професія',
@@ -13,7 +12,7 @@ export const CAT_LABEL: Record<string, string> = {
     'Хобі': 'Хобі',
     'Багаж': 'Багаж',
     'Знання': 'Знання',
-    'Факт': 'Характер',
+    'Факт': 'Факт',
     'Фобія': 'Фобія',
 }
 
@@ -25,9 +24,13 @@ export const CAT_ICON: Record<string, string> = {
     'Хобі': '🎯',
     'Багаж': '🎒',
     'Знання': '📚',
-    'Факт': '🧠',
+    'Факт': '📌',
     'Фобія': '😱',
 }
+
+// «стажувався(-лась)» не рветься на дефісі: навколо нього — невидимий зʼєднувач
+const JOINER = String.fromCharCode(0x2060)
+export const noBreak = (text: string | undefined) => text?.replace(/\(-/g, `(${JOINER}-${JOINER}`)
 
 // Пояснення незрозумілих карток (приходять із сервера разом зі станом гри)
 export const HintsContext = createContext<Record<string, string>>({})
@@ -40,12 +43,13 @@ export function useCardHint(value: string | undefined): string | undefined {
 export type CardValues = Partial<Record<CardCategory, string>>
 export type RevealedCards = Record<string, CardValues>
 
-export type VoteBreakdownEntry = { voterName: string; targetName: string }
+// Голосування таємне: сервер надсилає лише суми
+export type VoteCountEntry = { name: string; votes: number }
 export type AbilityEvent = { activatorName: string; abilityName: string; targetName?: string | null }
 export type RoundLogEntry = { round: number; eliminatedName: string }
 
-// Хто готовий почати голосування і скільки треба (більшість живих)
-export type ReadyStatus = { readyIds: string[]; needed: number }
+// Хто готовий почати голосування, скільки треба (більшість живих) і хто ще не відкрив картку цього раунду
+export type ReadyStatus = { readyIds: string[]; needed: number; waitingIds: string[] }
 
 // Що показує оверлей після голосування
 export type RoundResult = {
@@ -56,7 +60,7 @@ export type RoundResult = {
     survivors: string[]
     allRevealedCards?: RevealedCards
     allPlayers?: Record<string, Player>
-    voteBreakdown?: VoteBreakdownEntry[]
+    voteCounts?: VoteCountEntry[]
     abilityEvents?: AbilityEvent[]
     // Нічия: далі гравці обирають, що робити (TieDecisionPanel)
     tieDecision?: boolean
@@ -73,7 +77,7 @@ export type RoundResult = {
 // Загроза в бункері: відкривається на середині гри
 export type Threat = { text: string }
 // Хто з тих, хто вижив (або що в бункері), допоможе з загрозою — а хто завадить
-export type VerdictLine = { who: string; what: string }
+export type VerdictLine = { who: string; what: string; cat?: CardCategory }
 export type ThreatVerdict = {
     matches: VerdictLine[]
     troubles?: VerdictLine[]
@@ -81,11 +85,13 @@ export type ThreatVerdict = {
     covered?: (VerdictLine & { by: string })[]
     // Катастрофа змінила знак карток: кому пощастило, а кому ні
     luck?: { lucky: VerdictLine[]; unlucky: VerdictLine[] }
+    // Знайшли людей ззовні, які допоможуть
+    allies?: boolean
     chance: 'high' | 'medium' | 'low'
 }
 export type EpilogueLine = { who: string; text: string }
 // Зовнішній світ: правда відкривається лише в кінці гри
-export type OutsideVerdict = { peopleExist: boolean; truth: string; ending: string; helpers: VerdictLine[]; news: string[] }
+export type OutsideVerdict = { peopleExist: boolean; truth: string; newsTruth?: string | null; ending?: string | null; helpers: VerdictLine[] }
 
 // Скільки здібностей у грі і скільки вже використано
 export type AbilityStats = { total: number; used: number }
@@ -101,6 +107,7 @@ export type TieDecision = {
     options: TieChoice[]
     counts: Partial<Record<TieChoice, number>>
     total: number
+    waitingIds: string[]
     myChoice?: TieChoice | null
 }
 

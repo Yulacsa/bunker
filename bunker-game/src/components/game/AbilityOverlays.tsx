@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { CardCategory } from '../../types'
-import { CAT_LABEL } from '../../game/data'
+import { CAT_LABEL, noBreak } from '../../game/data'
+import CardHint from './CardHint'
 import { useT } from '../../i18n'
 
 // Результат «Підглядання» — бачиш лише ти
@@ -17,7 +18,7 @@ export function PeekOverlay({ targetName, values, onClose }: { targetName: strin
                     {Object.entries(values).map(([cat, val]) => (
                         <div key={cat} className="elim-card">
                             <div className="ec-cat">{t(CAT_LABEL[cat] ?? cat)}</div>
-                            <div className="ec-val">{val}</div>
+                            <div className="ec-val">{noBreak(val)}<CardHint value={val} /></div>
                         </div>
                     ))}
                 </div>

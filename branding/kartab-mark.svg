@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="БУНКЕР">
+    <g stroke="#0a0a0a" stroke-width="12">
+      <rect x="132" y="72" width="248" height="356" rx="26" fill="#6b5a2a" transform="rotate(-15 256 480)"/>
+      <rect x="132" y="72" width="248" height="356" rx="26" fill="#96803b" transform="rotate(15 256 480)"/>
+      <rect x="126" y="60" width="260" height="376" rx="28" fill="#c8a84b"/>
+    </g>
+    <path transform="translate(148 80) scale(0.46)" fill="#0a0a0a" fill-rule="evenodd" d="M0 0H56V20H22V38H40A31 31 0 0 1 40 100H0ZM22 58V80H38A11 11 0 0 0 38 58Z"/><g transform="rotate(180 256 248)"><path transform="translate(148 80) scale(0.46)" fill="#0a0a0a" fill-rule="evenodd" d="M0 0H56V20H22V38H40A31 31 0 0 1 40 100H0ZM22 58V80H38A11 11 0 0 0 38 58Z"/></g>
+    <g transform="translate(256 248) scale(.66) translate(-256 -278)">
+    <path fill="#0a0a0a" d="M116 440V156L156 116H356L396 156V440Z"/>
+    <path fill="#f3dc94" d="M236 440V132H346L380 166V440Z"/>
+    <g transform="translate(310 440) scale(1.16)" fill="#0a0a0a"><circle cy="-116" r="30"/><path d="M-50 0V-34A42 42 0 0 1-8-76H8A42 42 0 0 1 50-34V0Z"/></g>
+    <path fill="#96803b" d="M236 132L254 150V440H236Z"/>
+    <path fill="#c8a84b" d="M132 440V164L164 132H236V440Z"/>
+    <circle cx="186" cy="268" r="33" fill="none" stroke="#0a0a0a" stroke-width="10"/><path d="M186 268L186 235" stroke="#0a0a0a" stroke-width="8"/><path d="M186 268L217.4 257.8" stroke="#0a0a0a" stroke-width="8"/><path d="M186 268L205.4 294.7" stroke="#0a0a0a" stroke-width="8"/><path d="M186 268L166.6 294.7" stroke="#0a0a0a" stroke-width="8"/><path d="M186 268L154.6 257.8" stroke="#0a0a0a" stroke-width="8"/><circle cx="186" cy="268" r="8.91" fill="#0a0a0a"/><circle cx="186" cy="268" r="3.63" fill="#c8a84b"/>
+    <path fill="#0a0a0a" d="M132 372H236V412H132Z"/><path fill="#c8a84b" d="M132 412L160 372H180L152 412ZM172 412L200 372H220L192 412ZM212 412L236 378V406L232 412Z"/><rect x="96" y="438" width="320" height="18" fill="#0a0a0a"/></g></svg>

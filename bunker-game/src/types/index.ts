@@ -3,6 +3,7 @@ export type Player = {
     name: string
     alive: boolean
     isHost: boolean
+    isCreator?: boolean // створив(-ла) кімнату: вихід цього гравця закриває її для всіх
     connected?: boolean // false — гравець тимчасово відключився і може повернутись
 }
 

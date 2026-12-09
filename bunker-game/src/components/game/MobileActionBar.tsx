@@ -5,6 +5,8 @@ type Props = {
     phase: ScreenPhase
     amReady: boolean
     mustRevealFirst: boolean
+    paused: boolean // чекаємо рішення виключеного гравця («Перевибори»)
+    waitingOthers: number // скільки інших ще не відкрили картку
     ready: ReadyStatus | null
     hasVoted: boolean
     voteBlocked: boolean
@@ -18,10 +20,9 @@ function scrollToActions() {
     document.getElementById('my-actions')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-// Нижня панель на телефоні: головна дія завжди під пальцем, без гортання сторінки.
-// На компʼютері прихована (див. .mobile-bar в index.css)
+// Нижня панель: головна дія завжди під рукою, без гортання сторінки
 export default function MobileActionBar(props: Props) {
-    const { phase, amReady, mustRevealFirst, ready, hasVoted, voteBlocked, selectedName } = props
+    const { phase, amReady, mustRevealFirst, waitingOthers, ready, hasVoted, voteBlocked, selectedName } = props
     const t = useT()
 
     return (
@@ -35,10 +36,11 @@ export default function MobileActionBar(props: Props) {
                     type="button"
                     className={`btn ready-main${amReady ? ' on' : ''}`}
                     onClick={mustRevealFirst ? scrollToActions : props.onToggleReady}
+                    disabled={props.paused || (!mustRevealFirst && waitingOthers > 0)}
                     aria-pressed={amReady}
                 >
-                    {amReady ? t('✓ Готовий') : mustRevealFirst ? t('Відкрий картку') : t('Готовий')}
-                    {ready && ` ${ready.readyIds.length}/${ready.needed}`}
+                    {amReady ? t('✓ Готовий') : mustRevealFirst ? t('Відкрий картку') : waitingOthers > 0 ? t('Чекаємо картки інших: {n}', { n: waitingOthers }) : t('Готовий')}
+                    {ready && !mustRevealFirst && waitingOthers === 0 && ` ${ready.readyIds.length}/${ready.needed}`}
                 </button>
             )}
 

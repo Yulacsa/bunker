@@ -16,7 +16,7 @@ export const SELLER = {
 
 export const SITE_NAME = 'БУНКЕР'
 // Дата, з якої діють документи — міняй, коли оновлюєш текст
-export const LEGAL_UPDATED = '12.11.2026'
+export const LEGAL_UPDATED = '08.12.2026'
 // Ліміти кімнат — як FREE_MAX_PLAYERS / VIP_MAX_PLAYERS на сервері
 export const FREE_MAX = 8
 export const VIP_MAX = 30

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="БУНКЕР"><rect width="512" height="512" fill="#0a0a0a"/><g transform="translate(256 256) scale(.86) translate(-256 -256)">
+    <circle cx="256" cy="256" r="196" fill="#161616" stroke="#c8a84b" stroke-width="34"/>
+    <circle cx="445.3" cy="306.7" r="7.5" fill="#0a0a0a"/><circle cx="394.6" cy="394.6" r="7.5" fill="#0a0a0a"/><circle cx="306.7" cy="445.3" r="7.5" fill="#0a0a0a"/><circle cx="205.3" cy="445.3" r="7.5" fill="#0a0a0a"/><circle cx="117.4" cy="394.6" r="7.5" fill="#0a0a0a"/><circle cx="66.7" cy="306.7" r="7.5" fill="#0a0a0a"/><circle cx="66.7" cy="205.3" r="7.5" fill="#0a0a0a"/><circle cx="117.4" cy="117.4" r="7.5" fill="#0a0a0a"/><circle cx="205.3" cy="66.7" r="7.5" fill="#0a0a0a"/><circle cx="306.7" cy="66.7" r="7.5" fill="#0a0a0a"/><circle cx="394.6" cy="117.4" r="7.5" fill="#0a0a0a"/><circle cx="445.3" cy="205.3" r="7.5" fill="#0a0a0a"/>
+    <clipPath id="in"><circle cx="256" cy="256" r="162"/></clipPath>
+    <g clip-path="url(#in)">
+      <g transform="translate(146 400) scale(1.3)" fill="#4a4028"><circle cy="-116" r="30"/><path d="M-50 0V-34A42 42 0 0 1-8-76H8A42 42 0 0 1 50-34V0Z"/></g><g transform="translate(366 400) scale(1.3)" fill="#4a4028"><circle cy="-116" r="30"/><path d="M-50 0V-34A42 42 0 0 1-8-76H8A42 42 0 0 1 50-34V0Z"/></g>
+      <g transform="translate(256 436) scale(1.96)" fill="#161616"><circle cy="-116" r="30"/><path d="M-50 0V-34A42 42 0 0 1-8-76H8A42 42 0 0 1 50-34V0Z"/></g>
+      <g transform="translate(256 436) scale(1.76)" fill="#c8a84b"><circle cy="-116" r="30"/><path d="M-50 0V-34A42 42 0 0 1-8-76H8A42 42 0 0 1 50-34V0Z"/></g>
+    </g></g></svg>

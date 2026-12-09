@@ -1,11 +1,11 @@
 // Роздача карток, вибір загрози й підрахунок вироку. Без сокетів — легко тестувати (test/content.test.js)
 const {
     DECKS, ADULT_DECKS, PROFESSION_LEVELS, LEVEL_CHANCE, NO_LEVEL, DISASTER_KINDS, KIND_CARDS,
-    OUTSIDE_NOBODY_CHANCE, OUTSIDE_SCENARIOS, OUTSIDE_HELPS, OUTSIDE_NEWS,
+    OUTSIDE_NOBODY_CHANCE, OUTSIDE_SCENARIOS, OUTSIDE_HELPS, OUTSIDE_NEWS, OUTSIDE_NEWS_TRUE,
     AGE_BANDS, AGE_MINUS_FROM, CARD_AGE, LEGENDARY, LEGENDARY_CHANCE, LEGENDARY_MAX,
     COMPENSATES, CONFLICTS, PAIRS, KIND_FLIP, EPILOGUE, SENSITIVE_CARDS, SENSITIVE_THREATS,
 } = require('./cards')
-const { THREATS } = require('./content')
+const { THREATS, THREAT_SIGNS } = require('./content')
 const { registerTexts, neutralOf, genderize } = require('./gender')
 const { PACKS, packCards } = require('./packs')
 
@@ -126,9 +126,9 @@ function pickAgeBands(n, random) {
 function dealHands(playerIds, { adult = false, gentle = false, disaster = '', seen = {}, random = Math.random, pack = null } = {}) {
     const kinds = Object.keys(DISASTER_KINDS).filter(k => DISASTER_KINDS[k].includes(disaster))
     const favoured = new Set(kinds.flatMap(k => KIND_CARDS[k]))
-    // Тематичний набір: його картки трапляються вчетверо частіше за звичайні (у середньому 1–2 на руку)
+    // Тематичний набір: його картки трапляються у 8 разів частіше за звичайні (у середньому 1–2 на руку)
     const themed = new Set(Object.values(packCards(pack)).flatMap(byTag => Object.values(byTag).flat()))
-    const weightOf = (card) => (themed.has(card) ? 4 : favoured.has(card) ? 2 : 1)
+    const weightOf = (card) => (themed.has(card) ? 8 : favoured.has(card) ? 2 : 1)
 
     const usedNow = {}
     for (const cat of DECK_CATEGORIES) usedNow[cat] = new Set()
@@ -223,12 +223,18 @@ function pickThreat(hands, random = Math.random, gentle = false, pack = null) {
     return choose([...threats, ...own]) || pick(threats)
 }
 
+// Непряма підказка про загрозу — її видно з початку гри
+function pickThreatSign(threat, random = Math.random) {
+    const fits = THREAT_SIGNS.filter(s => s.threats.includes(threat.text))
+    return fits.length ? fits[Math.floor(random() * fits.length)].text : null
+}
+
 // Усі картки тих, хто вижив (з іменами), і що є в бункері
 function survivorCards(survivors, bunker) {
     const list = []
     for (const { name, cards } of survivors) {
         for (const cat of DECK_CATEGORIES) {
-            if (cards?.[cat]) list.push({ who: name, what: cards[cat], base: baseCard(cards[cat]) })
+            if (cards?.[cat]) list.push({ who: name, what: cards[cat], cat, base: baseCard(cards[cat]) })
         }
     }
     for (const r of bunker?.rooms || []) list.push({ who: 'Бункер', what: r, base: r })
@@ -238,15 +244,16 @@ function survivorCards(survivors, bunker) {
 
 /**
  * Вирок загрози: хто допоможе, хто завадить.
+ * allies — знайшли людей ззовні, які допоможуть: +1 до суми.
  * Хворобу може «закрити» чужа картка (інгалятор, інсулін…), а поруч можуть опинитись картки-конфлікти (страх котів ↔ кіт)
  */
-function threatVerdict(threat, survivors, bunker, disaster = '') {
+function threatVerdict(threat, survivors, bunker, disaster = '', allies = false) {
     const helps = new Set(threat?.helps || [])
     const hurts = new Set(threat?.hurts || [])
     const all = survivorCards(survivors, bunker)
     const has = (card) => all.find(c => c.base === card)
 
-    const matches = all.filter(c => helps.has(c.base)).map(({ who, what }) => ({ who, what }))
+    const matches = all.filter(c => helps.has(c.base)).map(({ who, what, cat }) => ({ who, what, cat }))
     const troubles = [], covered = []
     for (const c of all) {
         if (!hurts.has(c.base) || c.who === 'Бункер' && !bunker?.trait) continue
@@ -258,10 +265,10 @@ function threatVerdict(threat, survivors, bunker, disaster = '') {
         const x = has(a), y = has(b)
         if (x && y) troubles.push({ who: x.who === y.who ? x.who : `${x.who} і ${y.who}`, what: `${x.what} ↔ ${y.what}` })
     }
-    const score = matches.length - troubles.length
+    const score = matches.length - troubles.length + (allies ? 1 : 0)
     // Пороги підібрані моделюванням: «високі» досяжні, коли гравці свідомо лишають корисних (≈25% партій)
     const chance = score >= 2 ? 'high' : score >= 1 ? 'medium' : 'low'
-    return { matches, troubles, covered, chance, luck: disasterLuck(disaster, survivors) }
+    return { matches, troubles, covered, allies, chance, luck: disasterLuck(disaster, survivors) }
 }
 
 // Катастрофа міняє знак деяких карток: кому з тих, хто вижив, пощастило, а кому ні
@@ -290,37 +297,65 @@ function epilogue(survivors, random = Math.random) {
     })
 }
 
-// Зовнішній світ: таємний сценарій і дві звістки
+// Зовнішній світ: таємний сценарій і дві звістки. newsTrue — чи правдива кожна (гравцям — лише у фіналі)
 function setupOutside(random = Math.random) {
     const nobody = random() < OUTSIDE_NOBODY_CHANCE
-    const scenario = nobody ? null : OUTSIDE_SCENARIOS[Math.floor(random() * OUTSIDE_SCENARIOS.length)]
-    const pool = [...OUTSIDE_NEWS]
-    const news = []
-    while (news.length < 2 && pool.length > 0) news.push(pool.splice(Math.floor(random() * pool.length), 1)[0])
-    return { scenarioId: scenario?.id ?? null, news }
+    const scenario = nobody ? null : pickOne(OUTSIDE_SCENARIOS, random)
+    const news = [], newsTrue = []
+    while (news.length < 2) {
+        const isTrue = !!scenario && random() < OUTSIDE_NEWS_TRUE
+        const pool = OUTSIDE_NEWS.filter(n => !news.includes(n.text) && (!scenario || n.fits.includes(scenario.id) === isTrue))
+        news.push(pickOne(pool, random).text)
+        newsTrue.push(isTrue)
+    }
+    return { scenarioId: scenario?.id ?? null, news, newsTrue }
 }
 
-// Епілог зовнішнього світу: чи знайшли інших — і чи варто було шукати
-function outsideVerdict(outside, survivors, bunker) {
+/**
+ * Коли що приходить, щоб не сипалося все одразу. Числа — скільки гравців уже вибуло (toEliminate — скільки має вибути).
+ * Підказка й загроза — на початку раунду, звістки — посеред раунду, коли картки відкрили всі.
+ * Вибуває лише двоє (4 гравці) — раундів два, тому звістка одна, а підказка теж чекає на картки першого раунду.
+ */
+function storySchedule(toEliminate) {
+    if (toEliminate <= 2) return { sign: 0, signAfterCards: true, news: [1], threat: 1 }
+    return { sign: Math.floor(toEliminate / 2), signAfterCards: false, news: [toEliminate === 3 ? 0 : 1, toEliminate - 2], threat: toEliminate - 1 }
+}
+
+// Скільки карток для звʼязку й дороги треба, щоб знайти інших
+const SEARCH_NEEDED = 2
+
+// Що було ззовні: правда, чи знайшли інших і завдяки кому. allies — знайшли тих, хто допоможе (+1 до шансів)
+// newsShown — скільки звісток гравці встигли почути: про інші у фіналі не згадуємо
+function outsideVerdict(outside, survivors, bunker, newsShown = 2) {
     const scenario = OUTSIDE_SCENARIOS.find(s => s.id === outside?.scenarioId) || null
     const useful = new Set([...OUTSIDE_HELPS, ...(scenario?.extraHelps || [])])
     const helpers = survivorCards(survivors, { rooms: bunker?.rooms || [] })
         .filter(c => useful.has(c.base)).map(({ who, what }) => ({ who, what }))
-    const searched = helpers.length >= 2
-    let ending
-    if (scenario && searched) ending = 'Ви знайшли інших людей — бункер не останній'
-    else if (scenario) ending = 'Сигнал згас: вони були зовсім поруч, але шукати не було кому'
-    else if (searched) ending = 'Там нікого не було — звістки виявились луною, а сили пішли на пошуки'
-    else ending = 'Там нікого не було — ви не шукали і не помилились'
+    const found = !!scenario && helpers.length >= SEARCH_NEEDED
+    const hostile = scenario?.id === 'hostile'
+    let ending = null
+    if (scenario && hostile) ending = found ? 'Ворогів помітили вчасно завдяки:' : 'Ворогів ніхто не помітив завчасно'
+    else if (scenario) ending = found ? 'Ви знайшли одне одного завдяки:' : 'Знайти їх не вдалося: забракло звʼязку, карт чи знань'
+    const trueCount = outside?.newsTrue?.slice(0, newsShown).filter(Boolean).length
+    let newsTruth = null
+    // Коли нікого немає, про звістки вже каже truth
+    if (scenario && trueCount !== undefined && newsShown > 0) {
+        newsTruth = newsShown === 1
+            ? ['Звістка була неправдою', 'Звістка була правдою'][trueCount]
+            : ['Обидві звістки були неправдою', 'Правдивою була лише одна звістка', 'Обидві звістки були правдою'][trueCount]
+    }
+    const nobody = ['Поблизу нікого не лишилось', 'Поблизу нікого не лишилось — звістка була старим записом', 'Поблизу нікого не лишилось — звістки були луною й старими записами'][newsShown]
     return {
         peopleExist: !!scenario,
-        truth: scenario ? scenario.text : 'Поблизу нікого не лишилось — звістки були луною й старими записами',
+        truth: scenario ? scenario.text : nobody,
+        newsTruth,
         ending,
-        helpers,
+        helpers: found ? helpers : [],
+        allies: found && !hostile,
     }
 }
 
 module.exports = {
     AGES, formatAge, CATEGORIES, DECK_CATEGORIES, TAG_OF, cardTag, professionTag, baseCard, deckFor, handIsFair, handProblems,
-    dealHands, pickThreat, threatVerdict, epilogue, setupOutside, outsideVerdict, pickAgeBands,
+    dealHands, pickThreat, pickThreatSign, threatVerdict, epilogue, setupOutside, outsideVerdict, storySchedule, pickAgeBands,
 }

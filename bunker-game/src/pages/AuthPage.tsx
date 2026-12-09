@@ -1,11 +1,13 @@
 import supabase, { isSupabaseConfigured } from '../lib/supabase'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { safeNextPath } from '../lib/share'
+import socket from '../lib/socket'
 import { useState, useEffect } from 'react'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import type { AuthError } from '@supabase/supabase-js'
 import PasswordInput from '../components/PasswordInput'
 import LanguageSwitcher from '../components/LanguageSwitcher'
+import Logo from '../components/Logo'
 import { useT, tNow, useDocumentLang } from '../i18n'
 import { SUPPORT_URL } from '../lib/links'
 
@@ -54,12 +56,12 @@ function describeEmailError(error: AuthError): string {
 }
 
 export default function AuthPage() {
-    const [activeTab, setActiveTab] = useState('login')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const navigate = useNavigate()
     // Куди повернутись після входу (напр. /join/КОД із посилання-запрошення)
     const [searchParams] = useSearchParams()
+    const [activeTab, setActiveTab] = useState(searchParams.get('tab') === 'register' ? 'register' : 'login')
     const afterLogin = safeNextPath(searchParams.get('next')) ?? '/home'
     const [errorMsg, setErrorMsg] = useState('')
     const [infoMsg, setInfoMsg] = useState('')
@@ -80,6 +82,9 @@ export default function AuthPage() {
         })
         return () => sub.subscription.unsubscribe()
     }, [navigate, afterLogin])
+
+    // Гість відкрив сторінку входу: рвемо зʼєднання, щоб далі сервер бачив уже акаунт
+    useEffect(() => { socket.disconnect() }, [])
 
     // Поле email (однакове для входу, реєстрації і скидання пароля) з підказкою про одруківку в домені
     const emailSuggestion = suggestEmailFix(email)
@@ -236,12 +241,16 @@ export default function AuthPage() {
 
             <div style={{ position: 'relative', zIndex: 1, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <div className="logo-block">
-                    <h1 className="logo">{t('БУНКЕР')}</h1>
+                    <Logo />
                     <p className="subtitle">{t('гра на виживання')}</p>
                 </div>
 
                 <div className="card">
                     <LanguageSwitcher />
+                    <button type="button" className="btn full" onClick={() => navigate(afterLogin.startsWith('/join/') ? afterLogin : '/join')}>
+                        {t('УВІЙТИ В КІМНАТУ БЕЗ РЕЄСТРАЦІЇ')}
+                    </button>
+                    <p className="auth-or">{t('або увійди в акаунт, щоб створювати свої кімнати')}</p>
                     {!isSupabaseConfigured && (
                         <p style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '12px', lineHeight: 1.5 }}>
                             {t('Вхід не налаштовано: заповни VITE_SUPABASE_URL і VITE_SUPABASE_ANON_KEY у bunker-game/.env.local і перезапусти npm run dev.')}

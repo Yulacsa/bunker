@@ -9,12 +9,15 @@ const crypto = require('crypto')
 const fs = require('fs')
 const { createClient } = require('@supabase/supabase-js')
 const { DISASTER_DESCRIPTIONS, THREATS } = require('./content')
-const { BUNKER_TRAITS, HINTS, DECKS, SENSITIVE_DISASTERS } = require('./cards')
+const { BUNKER_TRAITS, HINTS, SENSITIVE_DISASTERS } = require('./cards')
 const { genderize, regender, cleanGender, neutralOf } = require('./gender')
 const { tr, trDeep, cleanLang, LANGS } = require('./i18n')
 const { PACKS, PACK_DISASTER_DESCRIPTIONS } = require('./packs')
+const { createGuests } = require('./guest')
+const { createOriginCheck } = require('./origins')
+const chat = require('./chat')
 const disasterDescription = (d) => DISASTER_DESCRIPTIONS[d] || PACK_DISASTER_DESCRIPTIONS[d] || ''
-const { CATEGORIES, deckFor, dealHands, pickThreat, threatVerdict, epilogue, setupOutside, outsideVerdict } = require('./deal')
+const { CATEGORIES, deckFor, dealHands, pickThreat, pickThreatSign, threatVerdict, epilogue, setupOutside, outsideVerdict, storySchedule } = require('./deal')
 
 // ===== ПЕРЕВІРКА НАЛАШТУВАНЬ (.env) =====
 // Заглушки з шаблону (.env.example) або порожні значення вважаємо "не заповнено"
@@ -52,17 +55,20 @@ const supabaseAdmin = createClient(
 )
 
 // Дозволені адреси фронтенду (через кому), за замовчуванням — FRONTEND_URL
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:5173')
-    .split(',').map(s => s.trim()).filter(Boolean)
+const isAllowedOrigin = createOriginCheck(process.env.ALLOWED_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:5173')
+const corsOrigin = (origin, cb) => cb(null, isAllowedOrigin(origin))
 
 // Довічні VIP (власник тощо) — тільки з .env, не з коду клієнта
 const OWNER_EMAILS = (process.env.OWNER_EMAILS || '')
     .split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
 
 // ===== АВТОРИЗАЦІЯ / VIP =====
-// Перевіряємо Supabase access token і повертаємо користувача (або null)
+const guests = createGuests(process.env.SUPABASE_SERVICE_ROLE_KEY)
+
+// Перевіряємо токен гостя або Supabase access token і повертаємо користувача (або null)
 async function getUserFromToken(token) {
     if (typeof token !== 'string' || token.length === 0 || token.length > 4096) return null
+    if (guests.isGuestToken(token)) return guests.verify(token)
     const { data, error } = await supabaseAdmin.auth.getUser(token)
     if (error || !data?.user) return null
     return data.user
@@ -188,7 +194,7 @@ function rateLimit({ windowMs, max }) {
 }
 
 const app = express()
-app.use(cors({ origin: ALLOWED_ORIGINS }))
+app.use(cors({ origin: corsOrigin }))
 
 // ===== WEBHOOK MONOBANK (потрібне сире тіло для перевірки підпису — ДО express.json) =====
 // monobank шле стан рахунку при кожній зміні. Довіряємо лише перевіреному підпису X-Sign
@@ -283,7 +289,7 @@ app.post('/api/webhook', express.raw({ type: 'application/json', limit: '1mb' })
 // Без проксі не вмикай — інакше заголовок X-Forwarded-For можна підробити і обійти ліміт
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY))
 app.use(express.json({ limit: '10kb' }))
-// Мова відповіді: клієнт шле X-Lang (або ?lang=) — тексти помилок і довідника перекладаємо
+// Мова відповіді: клієнт шле X-Lang (або ?lang=) — тексти помилок перекладаємо
 app.use((req, res, next) => {
     const lang = cleanLang(req.get('X-Lang') || req.query?.lang)
     req.lang = lang
@@ -297,33 +303,16 @@ app.use((req, res, next) => {
 // ===== СТАТУС ПОТОЧНОГО КОРИСТУВАЧА (VIP) =====
 // Клієнт більше не читає vip_users сам — питає сервер
 // Для хостингу: «сервер живий?» — якщо перестане відповідати, хостинг його перезапустить
-// Довідник карток: усі звичайні картки (без 18+ і без тегів сили) з поясненнями — для новачків
-let cardsDirectory = null
-app.get('/api/cards', rateLimit({ windowMs: 60 * 1000, max: 30 }), (req, res) => {
-    if (!cardsDirectory) {
-        const categories = {}
-        for (const [cat, byTag] of Object.entries(DECKS)) {
-            categories[cat] = Object.values(byTag).flat().sort((a, b) => a.localeCompare(b, 'uk'))
-        }
-        cardsDirectory = { categories, hints: HINTS }
-    }
-    // Мова — частина адреси (?lang=en), тож кеш браузера не змішає мови
-    const body = req.lang === 'uk' ? cardsDirectory : { ...cardsDirectory, categories: Object.fromEntries(
-        Object.entries(cardsDirectory.categories).map(([cat, list]) => [cat, list.map(c => tr(c)).sort((a, b) => a.localeCompare(b, 'en'))]),
-    ) }
-    res.set('Cache-Control', 'public, max-age=3600').json(body)
-})
-
 app.get('/health', (req, res) => {
     res.json({ ok: true })
 })
 
 // Публічні кімнати для «Знайти гру»: лише лобі з вільними місцями і хостом онлайн.
-// Тільки для тих, хто увійшов в акаунт (як і сама гра) — щоб коди не збирали боти
+// Лише для акаунтів: гість заходить тільки за кодом або посиланням від друга
 app.get('/api/public-rooms', rateLimit({ windowMs: 60 * 1000, max: 30 }), async (req, res) => {
     const auth = req.headers.authorization || ''
     const user = await getUserFromToken(auth.startsWith('Bearer ') ? auth.slice(7) : '').catch(() => null)
-    if (!user) return res.status(401).json({ error: 'Потрібно увійти в акаунт' })
+    if (!user || user.isGuest) return res.status(401).json({ error: 'Потрібно увійти в акаунт' })
     const list = []
     for (const [code, room] of rooms) {
         if (!room.isPublic || room.phase !== 'lobby') continue
@@ -335,6 +324,11 @@ app.get('/api/public-rooms', rateLimit({ windowMs: 60 * 1000, max: 30 }), async 
     }
     list.sort((a, b) => b.players - a.players)
     res.set('Cache-Control', 'no-store').json({ rooms: list.slice(0, 30) })
+})
+
+// Без реєстрації можна лише приєднатися до кімнати: видаємо токен гостя. 60 за 10 хвилин — вистачить класу чи вечірці на одному Wi-Fi
+app.post('/api/guest', rateLimit({ windowMs: 10 * 60 * 1000, max: 60 }), (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ token: guests.issue(req.ip) })
 })
 
 // Ціна преміуму — публічно (для оферти й сторінки контактів, без входу в акаунт)
@@ -407,14 +401,14 @@ app.use((err, req, res, _next) => {
 
 const server = http.createServer(app)
 const io = new Server(server, {
-    cors: { origin: ALLOWED_ORIGINS, methods: ['GET', 'POST'] },
+    cors: { origin: corsOrigin, methods: ['GET', 'POST'] },
     maxHttpBufferSize: 1e4, // 10 KB на повідомлення — більше грі не потрібно
 })
 
 // ===== МОВА =====
 // Картки й події — мовою кімнати (обирає хост), помилки — мовою гравця.
 // Перекладаємо в одному місці — на виході до клієнта (i18n/index.js), тож обробники пишуть українською
-const UI_EVENTS = new Set(['JOIN_ERROR', 'ACTION_ERROR'])
+const UI_EVENTS = new Set(['JOIN_ERROR', 'ACTION_ERROR', 'CHAT_ERROR'])
 function langOfChannel(channel) {
     const room = rooms.get(channel)
     if (room) return room.lang
@@ -444,14 +438,16 @@ function translateSocketEmits(socket) {
 // скрипт міг би відкрити сотню підключень і обійти його (і витратити квоту Supabase).
 // 8 — із запасом для гри кількома вкладками і короткого перекриття при реконекті
 const MAX_SOCKETS_PER_USER = 8
-const socketsPerUser = new Map() // userId → кількість відкритих сокетів
+const socketsPerUser = new Map() // userId або мережа гостей → кількість відкритих сокетів
+const MAX_GUEST_SOCKETS_PER_NET = 80 // гості з однієї мережі разом (клас, вечірка)
 
-// Кожне підключення до сокета — тільки із залогіненим користувачем
+// Кожне підключення до сокета — тільки з перевіреним користувачем (акаунт або гість)
 io.use(async (socket, next) => {
     try {
         const user = await getUserFromToken(socket.handshake.auth?.token)
         if (!user) return next(new Error('unauthorized'))
         if ((socketsPerUser.get(user.id) || 0) >= MAX_SOCKETS_PER_USER) return next(new Error('too_many_connections'))
+        if (user.isGuest && (socketsPerUser.get(`net:${user.net}`) || 0) >= MAX_GUEST_SOCKETS_PER_NET) return next(new Error('too_many_connections'))
         // tabId — випадковий id вкладки з sessionStorage: переживає оновлення сторінки,
         // а кілька вкладок одного акаунта = різні гравці (зручно тестувати).
         // Підробити чужого гравця не вийде — у playerId входить перевірений user.id
@@ -460,6 +456,9 @@ io.use(async (socket, next) => {
         socket.data.playerId = opaquePlayerId(user.id, tabId)
         socket.data.userId = user.id
         socket.data.email = user.email
+        socket.data.isGuest = !!user.isGuest
+        // Ліміт спроб ввести код: акаунту — на акаунт, гостям — спільний на мережу
+        socket.data.netKey = user.isGuest ? `net:${user.net}` : null
         socket.data.isVip = await checkVipServer(user)
         socket.data.lang = cleanLang(socket.handshake.auth?.lang) // мова інтерфейсу гравця
         next()
@@ -505,6 +504,10 @@ function generateBunker(pack = null) {
 }
 
 // ===== ЗДІБНОСТІ =====
+// Пояснення ⓘ для всіх форм роду («Сліпа» знаходить пояснення «Сліпий(-а)»)
+const HINTS_ALL = {}
+for (const [k, v] of Object.entries(HINTS)) for (const g of ['n', 'm', 'f']) HINTS_ALL[genderize(k, g)] = v
+
 const ABILITY_POOL = {
     'Підглядання': [
         { id: 'spy_health', category: 'Підглядання', name: 'Підглядання: Здоровʼя', desc: 'Таємно побачити Здоровʼя обраного гравця', timing: 'game', target: 'player', peekCat: 'Здоровя' },
@@ -514,7 +517,7 @@ const ABILITY_POOL = {
     'Розкриття': [
         { id: 'reveal_health',   category: 'Розкриття', name: 'Розкриття: Здоровʼя', desc: 'Відкрити Здоровʼя обраного гравця для всіх', timing: 'game', target: 'player', revealCat: 'Здоровя' },
         { id: 'reveal_baggage',  category: 'Розкриття', name: 'Розкриття: Багаж',     desc: 'Відкрити Багаж обраного гравця для всіх',    timing: 'game', target: 'player', revealCat: 'Багаж' },
-        { id: 'reveal_fact',     category: 'Розкриття', name: 'Розкриття: Характер', desc: 'Відкрити Характер обраного гравця для всіх',     timing: 'game', target: 'player', revealCat: 'Факт' },
+        { id: 'reveal_fact',     category: 'Розкриття', name: 'Розкриття: Факт', desc: 'Відкрити Факт обраного гравця для всіх',     timing: 'game', target: 'player', revealCat: 'Факт' },
         { id: 'reveal_hobby',    category: 'Розкриття', name: 'Розкриття: Хобі',      desc: 'Відкрити Хобі обраного гравця для всіх',     timing: 'game', target: 'player', revealCat: 'Хобі' },
         { id: 'reveal_age',      category: 'Розкриття', name: 'Розкриття: Вік',       desc: 'Відкрити Вік обраного гравця для всіх',      timing: 'game', target: 'player', revealCat: 'Вік' },
     ],
@@ -542,7 +545,7 @@ const ABILITY_POOL = {
     'Перепризначення': [
         { id: 'reassign_health',  category: 'Перепризначення', name: 'Перепризначення: Здоровʼя', desc: 'Замінити своє закрите Здоровʼя на нове рандомне', timing: 'game', target: 'none', reassignCat: 'Здоровя' },
         { id: 'reassign_baggage', category: 'Перепризначення', name: 'Перепризначення: Багаж',     desc: 'Замінити свій закритий Багаж на новий рандомний',   timing: 'game', target: 'none', reassignCat: 'Багаж' },
-        { id: 'reassign_fact',    category: 'Перепризначення', name: 'Перепризначення: Характер', desc: 'Замінити свій закритий Характер на новий випадковий',    timing: 'game', target: 'none', reassignCat: 'Факт' },
+        { id: 'reassign_fact',    category: 'Перепризначення', name: 'Перепризначення: Факт', desc: 'Замінити свій закритий Факт на новий випадковий',    timing: 'game', target: 'none', reassignCat: 'Факт' },
         { id: 'reassign_hobby',   category: 'Перепризначення', name: 'Перепризначення: Хобі',      desc: 'Замінити своє закрите Хобі на нове рандомне',       timing: 'game', target: 'none', reassignCat: 'Хобі' },
     ],
     'Ланцюг': [
@@ -602,6 +605,7 @@ const GAME_RECONNECT_MS = 2 * 60 * 1000  // ... і під час гри
 const PENDING_DECISION_MS = 30 * 1000    // час на вибір при перенаправленні / перевиборах
 const MAX_ROOMS = 2000                   // захист памʼяті сервера від спаму кімнатами
 const MAX_ROOMS_PER_MINUTE = 5           // нових кімнат на один акаунт
+const GUEST_NET_LIMIT_FACTOR = 4         // гостей в одній мережі може бути багато — спільний ліміт у стільки разів більший
 const SOCKET_EVENTS_MAX = 40             // подій від одного сокета...
 const SOCKET_EVENTS_WINDOW_MS = 10 * 1000 // ...за 10 секунд
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // без 0/O, 1/I
@@ -745,8 +749,8 @@ function recentFailedJoins(userId) {
     const now = Date.now()
     return (failedJoins.get(userId) || []).filter(t => now - t < FAILED_JOIN_WINDOW_MS)
 }
-function allowJoinAttempt(userId) {
-    return recentFailedJoins(userId).length < MAX_FAILED_JOINS
+function allowJoinAttempt(userId, max = MAX_FAILED_JOINS) {
+    return recentFailedJoins(userId).length < max
 }
 function recordFailedJoin(userId) {
     failedJoins.set(userId, [...recentFailedJoins(userId), Date.now()])
@@ -857,7 +861,7 @@ function createRoom(roomCode, hostId, hostName, isVip, gender = 'n', lang = 'uk'
         lang: cleanLang(lang), // мова карток і подій у кімнаті
         isVip,  // ліміти кімнати — за статусом того, хто її створив
         phase: 'lobby',
-        players: { [hostId]: { id: hostId, name: hostName, isHost: true, alive: true, connected: true, gender: cleanGender(gender) } },
+        players: { [hostId]: { id: hostId, name: hostName, isHost: true, isCreator: true, alive: true, connected: true, gender: cleanGender(gender) } },
         cards: {},
         revealedCards: {},
         votes: {},
@@ -866,10 +870,11 @@ function createRoom(roomCode, hostId, hostName, isVip, gender = 'n', lang = 'uk'
         blockedRevealNext: null,
         blockedRevealCurrent: null,
         abilityEvents: [],
-        pendingVoteBreakdown: null,
         pendingAbilityEvents: null,
         tiedCandidates: [],
         roundLog: [],
+        chat: [],
+        kicked: [],
         revealsThisRound: {},
         readyVoters: {},
         pendingEliminatedId: null,
@@ -890,6 +895,23 @@ function roomInfo(roomCode, room) {
         lang: room.lang,
         isPublic: !!room.isPublic,
     }
+}
+
+// Гравець сам натиснув «Вийти». Вийшов творець кімнати — вона закривається для всіх, вийшов хтось інший — гра триває.
+// Після фіналу не закриваємо: інші ще дочитують результат. Розрив звʼязку — теж не вихід (див. markDisconnected)
+function leaveByChoice(roomCode, room, playerId) {
+    const player = room.players[playerId]
+    if (!player) return
+    if (player.isCreator && room.phase !== 'ended') closeRoom(roomCode, room, { reason: 'creator_left', name: player.name })
+    else removePlayer(roomCode, room, playerId)
+}
+
+function closeRoom(roomCode, room, info) {
+    io.to(roomCode).emit('ROOM_CLOSED', info)
+    io.in(roomCode).socketsLeave(roomCode)
+    clearAllRoomTimers(room)
+    rooms.delete(roomCode)
+    scheduleSave()
 }
 
 // Видаляємо гравця з кімнати остаточно (вихід або не повернувся вчасно)
@@ -917,7 +939,6 @@ function removePlayer(roomCode, room, playerId) {
     // Гравець, якого чекали для рішення, пішов — не чекаємо 30 секунд
     if (room.pendingEliminatedId === playerId) {
         room.pendingEliminatedId = null
-        room.pendingVoteBreakdown = null
         room.pendingAbilityEvents = null
         clearRoomTimer(room, 'revote')
     }
@@ -927,6 +948,8 @@ function removePlayer(roomCode, room, playerId) {
     }
 
     if (endGameIfTooFewAlive(roomCode, room)) return
+    // Хтось вийшов, і раунд міг стати останнім — тоді час відкрити загрозу
+    advanceStory(roomCode, room)
     if (room.phase === 'vote') tryResolveVote(roomCode, room)
     else checkReadyToVote(roomCode, room)
     scheduleSave()
@@ -970,7 +993,7 @@ function leaveOtherRooms(socket, keepCode) {
     for (const [code, room] of [...rooms]) {
         if (code !== keepCode && room.players[me]) {
             socket.leave(code)
-            removePlayer(code, room, me)
+            leaveByChoice(code, room, me)
         }
     }
 }
@@ -1000,6 +1023,11 @@ function joinRoom(socket, roomCode, room, playerName, gender = 'n') {
         markConnected(socket, roomCode, room, me)
         socket.emit('ROOM_INFO', roomInfo(roomCode, room))
         socket.emit('PLAYERS_UPDATE', room.players)
+        sendChatHistory(room, me)
+        return
+    }
+    if (room.kicked?.includes(me)) {
+        socket.emit('JOIN_ERROR', { message: 'Хост прибрав тебе з цієї кімнати' })
         return
     }
     if (room.phase !== 'lobby') {
@@ -1027,19 +1055,39 @@ function joinRoom(socket, roomCode, room, playerName, gender = 'n') {
     socket.join(roomCode)
     socket.emit('ROOM_INFO', roomInfo(roomCode, room))
     io.to(roomCode).emit('PLAYERS_UPDATE', room.players)
+    sendChatHistory(room, me)
+}
+
+// Чат надсилаємо повз переклад (ioTo): це слова людей, а не тексти гри
+function sendChatHistory(room, playerId) {
+    if (room.isPublic) ioTo(playerChannel(playerId)).emit('CHAT_HISTORY', room.chat || [])
 }
 
 // ===== ГОТОВНІСТЬ ДО ГОЛОСУВАННЯ =====
 function getReadyStatus(room) {
     const alive = Object.values(room.players).filter(p => p.alive)
     const readyIds = alive.filter(p => p.connected && room.readyVoters[p.id]).map(p => p.id)
-    return { readyIds, needed: Math.floor(alive.length / 2) + 1 }
+    return { readyIds, needed: Math.floor(alive.length / 2) + 1, waitingIds: waitingFor(room) }
+}
+
+// Кого зараз чекає гра: хто ще не відкрив картку, не проголосував або не обрав, що робити з нічиєю
+function waitingFor(room) {
+    const alive = Object.values(room.players).filter(p => p.alive)
+    let waiting = []
+    if (room.phase === 'vote') waiting = alive.filter(p => !room.votes[p.id] && !room.blockedVoters?.has(p.id))
+    else if (room.phase === 'game' && !room.pendingEliminatedId && !room.pendingRedirectData) {
+        waiting = room.tieDecision
+            ? alive.filter(p => !room.tieDecision.choices[p.id])
+            : alive.filter(p => mustRevealBeforeReady(room, p.id))
+    }
+    return waiting.map(p => p.id)
 }
 
 // Після кожної зміни (натиснули "Готовий", хтось вийшов чи відключився) — може, вже більшість
 function checkReadyToVote(roomCode, room) {
     if (room.phase !== 'game' || room.pendingEliminatedId || room.pendingRedirectData) return
     if (room.tieDecision) { tryResolveTieDecision(roomCode, room); return }
+    advanceStory(roomCode, room)
     const status = getReadyStatus(room)
     if (status.readyIds.length > 0 && status.readyIds.length >= status.needed) {
         startVote(roomCode, room)
@@ -1066,10 +1114,13 @@ function getEligibleVoters(room) {
     return Object.values(room.players).filter(p => p.alive && p.connected && !room.blockedVoters?.has(p.id))
 }
 
-function buildVoteBreakdown(room) {
-    return Object.entries(room.votes)
-        .filter(([id]) => room.players[id])
-        .map(([vid, tid]) => ({ voterName: room.players[vid]?.name ?? '?', targetName: room.players[tid]?.name ?? '?' }))
+// Голосування таємне: суми гравці бачать лише за нічиєї, а хто за кого — ніколи не виходить із сервера
+function buildVoteCounts(room) {
+    const counts = {}
+    for (const [voterId, targetId] of Object.entries(room.votes)) {
+        if (room.players[voterId] && room.players[targetId]) counts[targetId] = (counts[targetId] || 0) + 1
+    }
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([id, votes]) => ({ name: room.players[id].name, votes }))
 }
 
 // Викликається після кожного голосу, виходу чи розриву — якщо всі, хто може, проголосували, рахуємо
@@ -1080,7 +1131,7 @@ function tryResolveVote(roomCode, room) {
     const allVoters = Object.values(room.players).filter(p => p.alive && !room.blockedVoters?.has(p.id))
     const eligible = allVoters.filter(p => p.connected)
     const voted = allVoters.filter(p => room.votes[p.id]).length
-    io.to(roomCode).emit('VOTE_COUNT', { voted, total: allVoters.length })
+    io.to(roomCode).emit('VOTE_COUNT', { voted, total: allVoters.length, waitingIds: waitingFor(room) })
     if (eligible.length === 0 || eligible.some(p => !room.votes[p.id])) return
     if (voted < Math.floor(allVoters.length / 2) + 1 && voted < allVoters.length) return
     resolveVote(roomCode, room)
@@ -1138,7 +1189,6 @@ function resolveVote(roomCode, room) {
         } else if (voters.length > 1) {
             // Треба вибір від активатора — зберігаємо дані для після вибору
             room.pendingRedirectData = { voters, activatorId: redirectActivatorId }
-            room.pendingVoteBreakdown = buildVoteBreakdown(room)
             room.pendingAbilityEvents = [...room.abilityEvents]
             room.abilityEvents = []
             room.votes = {}
@@ -1170,7 +1220,7 @@ function resolveVote(roomCode, room) {
     }
 
     // Захоплюємо дані ДО скидання ефектів
-    const voteBreakdown = buildVoteBreakdown(room)
+    const voteCounts = buildVoteCounts(room)
     const abilityEvents = [...(room.abilityEvents || [])]
     room.abilityEvents = [] // очищаємо після захоплення — наступний раунд починається чистим
 
@@ -1190,7 +1240,7 @@ function resolveVote(roomCode, room) {
                 tie: true, eliminatedId: null,
                 players: room.players, revealedCards: room.revealedCards,
                 round: room.round, gameOver: false, survivors: [],
-                voteBreakdown, abilityEvents,
+                abilityEvents,
             })
             return
         }
@@ -1203,7 +1253,6 @@ function resolveVote(roomCode, room) {
             // в браузер, видно в DevTools
             room.players[eliminatedId].alive = false
             room.pendingEliminatedId = eliminatedId
-            room.pendingVoteBreakdown = voteBreakdown
             room.pendingAbilityEvents = abilityEvents
             emitRoundResult(roomCode, {
                 tie: false, eliminatedId,
@@ -1214,7 +1263,7 @@ function resolveVote(roomCode, room) {
                 gameOver: false,
                 survivors: [],
                 revoteAvailable: true,
-                voteBreakdown, abilityEvents,
+                abilityEvents,
             })
             io.to(playerChannel(eliminatedId)).emit('REVOTE_AVAILABLE', { timeoutSec: PENDING_DECISION_MS / 1000 })
             // Не вирішив вчасно — вважаємо, що відмовився
@@ -1223,7 +1272,7 @@ function resolveVote(roomCode, room) {
             })
             return
         }
-        processElimination(roomCode, room, eliminatedId, { voteBreakdown, abilityEvents })
+        processElimination(roomCode, room, eliminatedId, { abilityEvents })
     } else {
         // Знаходимо гравців з максимальною кількістю голосів
         const tiedIds = maxVotes > 0
@@ -1239,7 +1288,7 @@ function resolveVote(roomCode, room) {
                 tiedNames: tiedIds.map(id => room.players[id]?.name ?? '?'),
                 players: room.players, revealedCards: room.revealedCards,
                 round: room.round, gameOver: false, survivors: [],
-                voteBreakdown, abilityEvents,
+                voteCounts, abilityEvents,
             })
         } else {
             // Ні за кого не зарахувалось голосів (захист, вето) — просто голосуємо знову
@@ -1247,7 +1296,7 @@ function resolveVote(roomCode, room) {
                 tie: true, eliminatedId: null,
                 players: room.players, revealedCards: room.revealedCards,
                 round: room.round, gameOver: false, survivors: [],
-                voteBreakdown, abilityEvents,
+                abilityEvents,
             })
         }
         notifyBlockedReveal(room)
@@ -1280,6 +1329,7 @@ function tieDecisionInfo(room, forId) {
         options: tieOptions(room),
         counts,
         total: tieDeciders(room).length,
+        waitingIds: waitingFor(room),
         myChoice: forId ? d.choices[forId] || null : undefined,
     }
 }
@@ -1341,9 +1391,7 @@ function confirmRedirect(roomCode, room, targetId) {
     const { activatorId } = room.pendingRedirectData
     room.pendingRedirectData = null
     clearRoomTimer(room, 'redirect')
-    const voteBreakdown = room.pendingVoteBreakdown || []
     const abilityEvents = [...(room.pendingAbilityEvents || [])]
-    room.pendingVoteBreakdown = null
     room.pendingAbilityEvents = null
     resetRevealCounts(room)
     room.blockedRevealCurrent = room.blockedRevealNext || null
@@ -1355,7 +1403,7 @@ function confirmRedirect(roomCode, room, targetId) {
             tie: true, eliminatedId: null,
             players: room.players, revealedCards: room.revealedCards,
             round: room.round, gameOver: false, survivors: [],
-            voteBreakdown, abilityEvents,
+            abilityEvents,
         })
         return
     }
@@ -1365,7 +1413,7 @@ function confirmRedirect(roomCode, room, targetId) {
         abilityName: 'Вето: Перенаправлення',
         targetName: room.players[targetId]?.name ?? '?',
     })
-    processElimination(roomCode, room, targetId, { voteBreakdown, abilityEvents })
+    processElimination(roomCode, room, targetId, { abilityEvents })
 }
 
 // Перевибори: гравець відмовився або не встиг — виключення остаточне
@@ -1376,14 +1424,12 @@ function declineRevote(roomCode, room) {
     clearRoomTimer(room, 'revote')
     if (room.abilities?.[pendingId]) room.abilities[pendingId].used = true
     io.to(roomCode).emit('ABILITY_STATS', abilityStats(room))
-    const voteBreakdown = room.pendingVoteBreakdown || []
     const abilityEvents = room.pendingAbilityEvents || []
-    room.pendingVoteBreakdown = null
     room.pendingAbilityEvents = null
-    processElimination(roomCode, room, pendingId, { voteBreakdown, abilityEvents })
+    processElimination(roomCode, room, pendingId, { abilityEvents })
 }
 
-function processElimination(roomCode, room, eliminatedId, { voteBreakdown = [], abilityEvents = [], surrender = false } = {}) {
+function processElimination(roomCode, room, eliminatedId, { abilityEvents = [], surrender = false } = {}) {
     if (!room.players[eliminatedId]) return // гравець встиг вийти до кінця голосування
     room.players[eliminatedId].alive = false
     delete room.readyVoters[eliminatedId]
@@ -1399,22 +1445,10 @@ function processElimination(roomCode, room, eliminatedId, { voteBreakdown = [], 
     // Здача — посеред раунду: раунд не закінчується, відкриття й готовність інших лишаються
     if (!surrender) room.round++
 
-    // Передача хоста
-    if (room.hostId === eliminatedId) {
-        const newHost = Object.values(room.players).find(p => p.alive && p.connected) || Object.values(room.players).find(p => p.alive)
-        if (newHost) {
-            room.players[eliminatedId].isHost = false
-            newHost.isHost = true
-            room.hostId = newHost.id
-        }
-    }
-
+    // Вигнаний хост лишається хостом: він далі дивиться гру й може почати нову
     const gameOver = isGameOver(room)
     if (gameOver) markGameEnded(room)
-    else {
-        maybeRevealThreat(roomCode, room)
-        maybeSendOutsideNews(roomCode, room)
-    }
+    else advanceStory(roomCode, room)
 
     emitRoundResult(roomCode, {
         tie: false, eliminatedId,
@@ -1425,6 +1459,7 @@ function processElimination(roomCode, room, eliminatedId, { voteBreakdown = [], 
         players: room.players,
         revealedCards: room.revealedCards,
         round: room.round,
+        midRound: surrender, // здача: лічильники раунду в інших не скидаються
         gameOver,
         survivors: gameOver ? room.finalResult.survivors : [],
         roundLog: gameOver ? room.roundLog : undefined,
@@ -1432,7 +1467,6 @@ function processElimination(roomCode, room, eliminatedId, { voteBreakdown = [], 
         threatVerdict: gameOver ? room.finalResult.threatVerdict : undefined,
         epilogue: gameOver ? room.finalResult.epilogue : undefined,
         outside: gameOver ? room.finalResult.outside : undefined,
-        voteBreakdown,
         abilityEvents,
     })
     notifyBlockedReveal(room)
@@ -1459,28 +1493,53 @@ function markGameEnded(room) {
     for (const pid of Object.keys(room.players)) {
         room.revealedCards[pid] = { ...room.cards[pid] }
     }
+    const survivors = survivorsWithCards(room)
+    const outside = room.outside ? outsideVerdict(room.outside, survivors, room.bunker, room.outsideNewsShown || 0) : null
     room.finalResult = {
         survivors: Object.values(room.players).filter(p => p.alive).map(p => p.name),
         roundLog: room.roundLog,
         threat: (room.threat || getRandom(THREATS)).text,
-        threatVerdict: threatVerdict(room.threat, survivorsWithCards(room), room.bunker, room.disaster),
-        epilogue: epilogue(survivorsWithCards(room)),
-        outside: room.outside ? { ...outsideVerdict(room.outside, survivorsWithCards(room), room.bunker), news: room.outside.news } : null,
+        threatVerdict: threatVerdict(room.threat, survivors, room.bunker, room.disaster, !!outside?.allies),
+        epilogue: epilogue(survivors),
+        outside,
         bunker: room.bunker,
     }
 }
 
 // Скільки вже не в грі: від стартової кількості віднімаємо живих (вибулі могли й вийти з кімнати)
+// Той, хто саме вирішує про «Перевибори», ще не вибув остаточно
 const eliminatedSoFar = (room) =>
-    (room.startPlayerCount || Object.keys(room.players).length) - Object.values(room.players).filter(p => p.alive).length
+    (room.startPlayerCount || Object.keys(room.players).length) - Object.values(room.players).filter(p => p.alive || p.id === room.pendingEliminatedId).length
 
-// Загроза відкривається, коли вибула половина тих, кому не судилося вижити
-function maybeRevealThreat(roomCode, room) {
-    if (room.threatRevealed || !room.threat) return
-    const toEliminate = (room.startPlayerCount || Object.keys(room.players).length) - room.targetSurvivors
-    if (eliminatedSoFar(room) < Math.ceil(toEliminate / 2)) return
-    room.threatRevealed = true
-    io.to(roomCode).emit('THREAT_REVEALED', { text: room.threat.text })
+// Підказка, звістки й загроза: за раз приходить щось одне (розклад — storySchedule у deal.js)
+function advanceStory(roomCode, room) {
+    if (room.phase !== 'game' && room.phase !== 'vote') return
+    const plan = storySchedule((room.startPlayerCount || Object.keys(room.players).length) - room.targetSurvivors)
+    const out = eliminatedSoFar(room)
+    // Картки цього раунду відкрили всі — час говорити
+    const cardsOpen = room.phase === 'game' && !room.tieDecision && !room.pendingEliminatedId && !room.pendingRedirectData
+        && waitingFor(room).length === 0
+
+    if (room.threat && !room.threatRevealed) {
+        // Перед останнім раундом: лишилося одне голосування, щоб на неї зважити
+        if (out >= plan.threat) {
+            room.threatRevealed = true
+            io.to(roomCode).emit('THREAT_REVEALED', { text: room.threat.text })
+            return
+        }
+        if (room.threatSign && !room.signShown && (out > plan.sign || (out === plan.sign && (cardsOpen || !plan.signAfterCards)))) {
+            room.signShown = true
+            io.to(roomCode).emit('THREAT_SIGN', { text: room.threatSign })
+            return
+        }
+    }
+    const shown = room.outsideNewsShown || 0
+    // Не більше однієї звістки за раунд
+    if (!room.outside || !cardsOpen || room.outsideNewsRound === room.round) return
+    if (shown >= plan.news.length || out < plan.news[shown]) return
+    room.outsideNewsShown = shown + 1
+    room.outsideNewsRound = room.round
+    io.to(roomCode).emit('OUTSIDE_NEWS', { text: room.outside.news[shown] })
 }
 
 const survivorsWithCards = (room) =>
@@ -1494,30 +1553,13 @@ function regenderCards(room, ...playerIds) {
     }
 }
 
-// Пояснення ⓘ для обох форм роду («Пережила…» знаходить пояснення «Пережив(-ла)…»)
-const HINTS_ALL = {}
-for (const [k, v] of Object.entries(HINTS)) for (const g of ['n', 'm', 'f']) HINTS_ALL[genderize(k, g)] = v
-
 // Результат раунду памʼятаємо хвилину: хто оновив сторінку, поки висить оверлей, побачить його знову
 const RESULT_REPLAY_MS = 60 * 1000
 function emitRoundResult(roomCode, payload) {
     const room = rooms.get(roomCode)
     if (room) room.lastRoundResult = { payload, at: Date.now() }
     io.to(roomCode).emit('ROUND_RESULT', payload)
-}
-
-// Звістки ззовні: перша — після першого виключення, друга — перед останнім раундом
-function maybeSendOutsideNews(roomCode, room) {
-    if (!room.outside) return
-    const toEliminate = (room.startPlayerCount || Object.keys(room.players).length) - room.targetSurvivors
-    const eliminated = eliminatedSoFar(room)
-    // У малих іграх (вибувають 2) обидві звістки — після першого виключення, інакше друга не встигне
-    const due = [1, Math.max(1, toEliminate - 1)].filter(n => eliminated >= n).length
-    while ((room.outsideNewsShown || 0) < Math.min(due, room.outside.news.length)) {
-        const text = room.outside.news[room.outsideNewsShown]
-        room.outsideNewsShown = (room.outsideNewsShown || 0) + 1
-        io.to(roomCode).emit('OUTSIDE_NEWS', { text })
-    }
+    if (room?.phase === 'game') io.to(roomCode).emit('READY_UPDATE', getReadyStatus(room))
 }
 
 // Гравці вийшли самі і живих лишилось стільки, скільки має вижити — гра закінчена
@@ -1538,7 +1580,6 @@ function endGameIfTooFewAlive(roomCode, room) {
         epilogue: room.finalResult.epilogue,
         outside: room.finalResult.outside,
         roundLog: room.roundLog,
-        voteBreakdown: [],
         abilityEvents: [],
     })
     return true
@@ -1562,12 +1603,16 @@ io.on('connection', (socket) => {
     })
 
     const userId = socket.data.userId
-    socketsPerUser.set(userId, (socketsPerUser.get(userId) || 0) + 1)
+    const netKey = socket.data.netKey
+    const socketKeys = netKey ? [userId, netKey] : [userId]
+    for (const key of socketKeys) socketsPerUser.set(key, (socketsPerUser.get(key) || 0) + 1)
     socket.on('disconnect', () => {
         clearInterval(resetCounter)
-        const left = (socketsPerUser.get(userId) || 1) - 1
-        if (left > 0) socketsPerUser.set(userId, left)
-        else socketsPerUser.delete(userId)
+        for (const key of socketKeys) {
+            const left = (socketsPerUser.get(key) || 1) - 1
+            if (left > 0) socketsPerUser.set(key, left)
+            else socketsPerUser.delete(key)
+        }
     })
 
     // Обгортка: перевіряє, що payload — обʼєкт, і ловить будь-яку помилку,
@@ -1599,6 +1644,10 @@ io.on('connection', (socket) => {
         const room = getRoom(roomCode)
         if (!room || room.hostId !== me || room.phase !== 'lobby') return
         room.isPublic = isPublic === true
+        if (!room.isPublic) {
+            room.chat = []
+            io.to(roomCode).emit('CHAT_HISTORY', [])
+        }
         io.to(roomCode).emit('ROOM_INFO', roomInfo(roomCode, room))
     })
 
@@ -1615,8 +1664,13 @@ io.on('connection', (socket) => {
             socket.emit('JOIN_ERROR', { message: 'Введи імʼя' })
             return
         }
+        // Гість може лише приєднатися. Перевіряємо тут, а не тільки на сайті: запит можна надіслати й без кнопки
+        if (socket.data.isGuest) {
+            socket.emit('JOIN_ERROR', { message: 'Щоб створити кімнату, увійди в акаунт' })
+            return
+        }
         // Не більше кількох нових кімнат на акаунт за хвилину і загальна межа на сервер
-        if (!allowRoomCreation(socket.data.userId)) {
+        if (!allowRoomCreation(userId)) {
             socket.emit('JOIN_ERROR', { message: 'Забагато нових кімнат — спробуй за хвилину' })
             return
         }
@@ -1638,13 +1692,14 @@ io.on('connection', (socket) => {
     on('JOIN_ROOM', ({ roomCode, playerName, gender }) => {
         const name = cleanName(playerName)
         // Захист від перебору кодів: забагато промахів поспіль — тимчасово не пускаємо
-        if (!allowJoinAttempt(userId)) {
+        if (!allowJoinAttempt(userId) || (netKey && !allowJoinAttempt(netKey, MAX_FAILED_JOINS * GUEST_NET_LIMIT_FACTOR))) {
             socket.emit('JOIN_ERROR', { message: 'Забагато спроб із неправильним кодом — спробуй за кілька хвилин' })
             return
         }
         const room = getRoom(roomCode)
         if (!room) {
             recordFailedJoin(userId)
+            if (netKey) recordFailedJoin(netKey)
             socket.emit('JOIN_ERROR', { message: 'Кімнату не знайдено' })
             return
         }
@@ -1656,7 +1711,38 @@ io.on('connection', (socket) => {
         const room = getRoom(roomCode)
         if (!room || !room.players[me]) return
         socket.leave(roomCode)
-        removePlayer(roomCode, room, me)
+        leaveByChoice(roomCode, room, me)
+    })
+
+    // Хост прибирає гравця: у лобі — будь-кого, у грі — лише того, на кого всі чекають
+    // (заснув, відійшов). Інакше один гравець зупинив би партію назавжди
+    on('KICK_PLAYER', ({ roomCode, targetId }) => {
+        const room = getRoom(roomCode)
+        if (!room || room.hostId !== me || targetId === me) return
+        if (typeof targetId !== 'string' || !Object.hasOwn(room.players, targetId)) return
+        if (room.phase !== 'lobby' && !waitingFor(room).includes(targetId)) {
+            socket.emit('ACTION_ERROR', { message: 'У грі можна прибрати лише того, на кого всі чекають' })
+            return
+        }
+        room.kicked = [...(room.kicked || []), targetId].slice(-100)
+        io.to(playerChannel(targetId)).emit('ROOM_CLOSED', { reason: 'kicked' })
+        io.in(playerChannel(targetId)).socketsLeave(roomCode)
+        removePlayer(roomCode, room, targetId)
+    })
+
+    const allowChat = chat.createChatLimit()
+    on('CHAT_SEND', ({ roomCode, text }) => {
+        const room = getRoom(roomCode)
+        if (!room || !room.isPublic || !room.players[me]) return
+        // Вигнані читають, але не підказують тим, хто ще грає
+        if ((room.phase === 'game' || room.phase === 'vote') && !room.players[me].alive) return
+        const message = chat.cleanMessage(text)
+        if (!message) return
+        if (chat.hasLink(message)) { socket.emit('CHAT_ERROR', { message: 'Посилання в чаті заборонені' }); return }
+        if (!allowChat()) { socket.emit('CHAT_ERROR', { message: 'Забагато повідомлень — зачекай кілька секунд' }); return }
+        const entry = { id: crypto.randomUUID(), playerId: me, name: room.players[me].name, text: message }
+        room.chat = [...(room.chat || []), entry].slice(-chat.HISTORY)
+        ioTo(roomCode).emit('CHAT_MESSAGE', entry)
     })
 
     // Хост іде на сторінку оплати — кімната чекатиме його довше, ніж звичайне перепідключення
@@ -1724,6 +1810,7 @@ io.on('connection', (socket) => {
         room.abilities = room.abilitiesEnabled
             ? distributeAbilities(Object.keys(room.players))
             : {}
+        room.peeked = {}
 
         const playerCount = Object.keys(room.players).length
         room.targetSurvivors = Math.ceil(playerCount / 3)
@@ -1731,11 +1818,14 @@ io.on('connection', (socket) => {
         room.round = 1
         room.blockedRevealNext = null
         room.blockedRevealCurrent = null
-        // Загроза таємна до середини гри — клієнтам її не шлемо, щоб не підглянули в DevTools
+        // Загроза таємна до останнього раунду — клієнтам її не шлемо, щоб не підглянули в DevTools. Підказка теж таємна, доки не настане її час
         room.threat = pickThreat(room.cards, Math.random, room.gentle, room.pack)
+        room.threatSign = pickThreatSign(room.threat)
         // Зовнішній світ: таємно — чи є ще люди; дві звістки посеред гри
         room.outside = setupOutside()
         room.outsideNewsShown = 0
+        room.outsideNewsRound = null
+        room.signShown = false
         room.threatRevealed = false
         room.startPlayerCount = playerCount
         room.bunker = generateBunker(room.pack)
@@ -1760,12 +1850,16 @@ io.on('connection', (socket) => {
         if (!room.players[me]) { socket.emit('ROOM_CLOSED'); return } // стан гри — тільки учасникам
         markConnected(socket, roomCode, room, me)
         if (room.phase === 'lobby') { socket.emit('GAME_RESTARTED'); return }
+        sendChatHistory(room, me)
 
         const eligible = getEligibleVoters(room)
         socket.emit('GAME_STARTED', {
             myCards: room.cards[me] || {},
             myAbility: room.abilities?.[me] || null,
+            peeked: room.peeked?.[me] || {}, // що підгледів саме цей гравець
+            hints: HINTS_ALL,
             abilityStats: abilityStats(room),
+            isPublic: !!room.isPublic,
             players: room.players,
             revealedCards: room.revealedCards,
             targetSurvivors: room.targetSurvivors,
@@ -1776,8 +1870,8 @@ io.on('connection', (socket) => {
             disasterDesc: disasterDescription(room.disaster),
             // Лише назва: що допоможе — гравці вирішують самі, а гра покаже в кінці
             threat: room.threatRevealed ? { text: room.threat.text } : null,
+            threatSign: room.signShown ? room.threatSign : null,
             outsideNews: room.outside ? room.outside.news.slice(0, room.outsideNewsShown || 0) : [],
-            hints: HINTS_ALL,
             bunker: room.bunker,
             phase: room.phase,
             tiedCandidates: room.tiedCandidates,
@@ -1785,7 +1879,7 @@ io.on('connection', (socket) => {
             myVote: room.votes[me] || '',
             voteBlocked: room.blockedVoters.has(me),
             voteCount: room.phase === 'vote'
-                ? { voted: eligible.filter(p => room.votes[p.id]).length, total: eligible.length }
+                ? { voted: eligible.filter(p => room.votes[p.id]).length, total: eligible.length, waitingIds: waitingFor(room) }
                 : null,
             myRevealedThisRound: room.revealsThisRound[me] || [],
             // Щойно був результат раунду (менше хвилини тому) — показати після оновлення сторінки
@@ -1832,6 +1926,9 @@ io.on('connection', (socket) => {
         room.revealsThisRound[me] = [...revealedNow, category]
 
         io.to(roomCode).emit('CARD_REVEALED', { playerId: me, category, value })
+        // Остання картка раунду відкриває всім кнопку «Готовий»
+        io.to(roomCode).emit('READY_UPDATE', getReadyStatus(room))
+        advanceStory(roomCode, room)
     })
 
     // ===== ЗДІБНОСТІ =====
@@ -1890,6 +1987,15 @@ io.on('connection', (socket) => {
             })
         }
 
+        // Запамʼятовуємо саме те, що гравець побачив: воно лишається на картці суперника лише для нього.
+        // Після обміну чи заміни не оновлюємо — інакше підглядання видавало б і нову картку
+        const sendPeek = (values) => {
+            room.peeked ??= {}
+            room.peeked[me] ??= {}
+            room.peeked[me][targetId] = { ...room.peeked[me][targetId], ...values }
+            socket.emit('PEEK_RESULT', { targetId, targetName, values })
+        }
+
         switch (ability.id) {
 
             // ── ПІДГЛЯДАННЯ ──
@@ -1897,10 +2003,7 @@ io.on('connection', (socket) => {
             case 'spy_age': {
                 const cat = ability.peekCat
                 const val = room.cards[targetId]?.[cat]
-                socket.emit('PEEK_RESULT', {
-                    targetName,
-                    values: val ? { [cat]: val } : {}
-                })
+                sendPeek(val ? { [cat]: val } : {})
                 break
             }
             case 'spy_all': {
@@ -1908,7 +2011,7 @@ io.on('connection', (socket) => {
                 const closedCats = shuffle(CATEGORIES.filter(cat => !room.revealedCards[targetId]?.[cat])).slice(0, 2)
                 const closed = {}
                 for (const cat of closedCats) closed[cat] = room.cards[targetId]?.[cat]
-                socket.emit('PEEK_RESULT', { targetName, values: closed })
+                sendPeek(closed)
                 break
             }
 
@@ -2035,7 +2138,6 @@ io.on('connection', (socket) => {
         socket.emit('MY_ABILITY_UPDATE', { myAbility: ability })
         io.to(roomCode).emit('ABILITY_STATS', abilityStats(room))
         room.pendingEliminatedId = null
-        room.pendingVoteBreakdown = null
         room.pendingAbilityEvents = null
         clearRoomTimer(room, 'revote')
 
@@ -2110,6 +2212,11 @@ io.on('connection', (socket) => {
                 socket.emit('ACTION_ERROR', { message: 'Спочатку відкрий картку цього раунду' })
                 return
             }
+            // Голосувати — лише коли картку відкрили ВСІ: інакше когось судили б наосліп
+            if (waitingFor(room).length > 0) {
+                socket.emit('ACTION_ERROR', { message: 'Ще не всі відкрили картку цього раунду' })
+                return
+            }
             room.readyVoters[me] = true
         }
         checkReadyToVote(roomCode, room)
@@ -2147,12 +2254,12 @@ io.on('connection', (socket) => {
         room.revealedCards = {}
         room.votes = {}
         room.abilities = {}
+        room.peeked = {}
         room.phase = 'lobby'
         room.round = 1
         room.blockedRevealNext = null
         room.blockedRevealCurrent = null
         room.abilityEvents = []
-        room.pendingVoteBreakdown = null
         room.pendingAbilityEvents = null
         // Інакше DECLINE_REVOTE / REDIRECT_CONFIRM зі старої партії спрацюють у новій
         room.pendingEliminatedId = null

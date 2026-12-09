@@ -1,8 +1,7 @@
 import { io } from 'socket.io-client'
-import supabase from './supabase'
+import { getSession, renewGuest } from './session'
 import { useGameStore } from '../store/gameStore'
-
-const SOCKET_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
+import { API_URL, randomId } from './server'
 
 const TAB_KEY = 'bunker-tab-id'            // sessionStorage: id саме цієї вкладки
 const LAST_TAB_KEY = 'bunker-last-tab-id'  // localStorage: id останньої вкладки гри
@@ -26,7 +25,7 @@ function readTabId(): string {
         const last = localStorage.getItem(LAST_TAB_KEY)
         if (last) { saveTabId(last); return last }
     } catch { /* немає доступу до localStorage */ }
-    const id = crypto.randomUUID()
+    const id = randomId()
     saveTabId(id)
     return id
 }
@@ -36,7 +35,7 @@ let tabId = readTabId()
 // "Дублювати вкладку" копіює sessionStorage — тоді дві вкладки мали б один id.
 // При старті питаємо інші вкладки: якщо цей id уже зайнятий живою вкладкою — беремо новий
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('bunker-tabs') : null
-const myNonce = crypto.randomUUID()
+const myNonce = randomId()
 
 channel?.addEventListener('message', (e: MessageEvent) => {
     if (e.data?.type === 'ping' && e.data.tabId === tabId && e.data.nonce !== myNonce) {
@@ -52,7 +51,7 @@ const tabIdReady: Promise<string> = new Promise((resolve) => {
     }
     const onReply = (e: MessageEvent) => {
         if (e.data?.type === 'taken' && e.data.nonce === myNonce) {
-            tabId = crypto.randomUUID()
+            tabId = randomId()
             saveTabId(tabId)
             finish()
         }
@@ -62,12 +61,12 @@ const tabIdReady: Promise<string> = new Promise((resolve) => {
     setTimeout(finish, 150)
 })
 
-const socket = io(SOCKET_URL, {
+const socket = io(API_URL, {
     autoConnect: false,  // підключаємось вручну коли треба
-    // Сервер пускає тільки залогінених — передаємо свіжий токен при кожному підключенні
+    // Сервер пускає акаунти й гостей — передаємо свіжий токен при кожному підключенні
     auth: (cb) => {
-        Promise.all([supabase.auth.getSession(), tabIdReady]).then(([{ data }, id]) => {
-            cb({ token: data.session?.access_token ?? '', tabId: id, lang: useGameStore.getState().lang })
+        Promise.all([getSession(), tabIdReady]).then(([session, id]) => {
+            cb({ token: session?.token ?? '', tabId: id, lang: useGameStore.getState().lang })
         })
     },
 })
@@ -96,8 +95,10 @@ function checkConnection() {
 // Сервер відхилив підключення (збій перевірки входу, забагато вкладок) — тоді socket.io сам більше не пробує.
 // Пробуємо ще раз за кілька секунд, інакше гравець «перепідключався» б, поки не оновить сторінку
 let retryTimer: ReturnType<typeof setTimeout> | undefined
-socket.on('connect_error', () => {
+socket.on('connect_error', (err) => {
     if (socket.active) return // звичайний розрив — бібліотека перепідключиться сама
+    // Токен гостя застарів — до повторної спроби беремо новий
+    if (err.message === 'unauthorized') renewGuest().catch(() => { /* спробуємо при наступному підключенні */ })
     clearTimeout(retryTimer)
     retryTimer = setTimeout(() => {
         if (!socket.connected && document.visibilityState === 'visible') socket.connect()

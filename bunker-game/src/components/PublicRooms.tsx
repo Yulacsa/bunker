@@ -44,7 +44,7 @@ export default function PublicRooms({ onJoin, onClose }: { onJoin: (code: string
                     ))}
                 </ul>
             )}
-            <p className="public-rooms-note">{t('Тут грають з незнайомими: будь чемним(-ою). Картки 18+ у відкритих кімнатах вимкнено.')}</p>
+            <p className="public-rooms-note">{t('Тут грають з незнайомими й спілкуються в чаті: будь чемним(-ою). Картки 18+ вимкнено.')}</p>
         </section>
     )
 }

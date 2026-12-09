@@ -5,7 +5,7 @@ const {
     DECKS, ADULT_DECKS, HINTS, KIND_CARDS, DISASTER_KINDS, BUNKER_TRAITS, OUTSIDE_HELPS, OUTSIDE_SCENARIOS,
     CARD_AGE, COMPENSATES, CONFLICTS, PAIRS, KIND_FLIP, LEGENDARY,
 } = require('../cards')
-const { THREATS, DISASTER_DESCRIPTIONS } = require('../content')
+const { THREATS, THREAT_SIGNS, DISASTER_DESCRIPTIONS } = require('../content')
 const { DECK_CATEGORIES, TAG_OF, cardTag, dealHands, handIsFair, pickThreat, threatVerdict, setupOutside, outsideVerdict } = require('../deal')
 
 const ROOMS = ['Медпункт', 'Майстерня з інструментами', 'Теплиця', 'Радіорубка', 'Збройова кімната', 'Бібліотека', 'Хімічна лабораторія',
@@ -118,19 +118,61 @@ test('загроза під склад; вирок рахує і допомог�
     ]
     const v = threatVerdict(threat, survivors, { rooms: ['Система фільтрації води'], trait: '' })
     assert.equal(v.matches.length, 3, 'стаж не заважає впізнати професію')
+    assert.deepEqual(v.matches[0].cat, 'Професія', 'видно, що саме допомагає')
     assert.equal(v.troubles.length, 1)
     assert.equal(v.chance, 'high', 'допомагають 3, заважає 1')
 })
 
-test('зовнішній світ: дві звістки; у вироку — правда і хто допоміг шукати', () => {
-    const o = setupOutside(seeded(5))
-    assert.equal(o.news.length, 2)
-    const v = outsideVerdict({ scenarioId: 'friends', news: [] }, [{ name: 'Оля', cards: { 'Професія': 'Радист', 'Багаж': 'Рація' } }], { rooms: [] })
-    assert.equal(v.peopleExist, true)
-    assert.equal(v.helpers.length, 2)
-    assert.match(v.ending, /знайшли/)
-    const none = outsideVerdict({ scenarioId: null, news: [] }, [], { rooms: [] })
+test('підказки про загрозу: кожна підходить до кількох, у кожної загрози їх хоча б дві', () => {
+    const all = [...THREATS, ...Object.values(require('../packs').PACKS).flatMap(p => p.threats)].map(t => t.text)
+    for (const s of THREAT_SIGNS) {
+        for (const t of s.threats) assert.ok(all.includes(t), `немає такої загрози: ${t}`)
+        // Без тематичних теж: у звичайній партії підказка не має видавати загрозу
+        assert.ok(s.threats.filter(t => THREATS.some(x => x.text === t)).length >= 3, s.text)
+    }
+    for (const t of all) assert.ok(THREAT_SIGNS.filter(s => s.threats.includes(t)).length >= 2, t)
+})
+
+test('зовнішній світ: звістки здебільшого правдиві, але не завжди; без людей — жодної правди', () => {
+    const { OUTSIDE_NEWS } = require('../cards')
+    const random = seeded(5)
+    let people = 0, nobody = 0, trueNews = 0
+    for (let i = 0; i < 3000; i++) {
+        const o = setupOutside(random)
+        assert.equal(new Set(o.news).size, 2, 'дві різні звістки')
+        o.news.forEach((text, k) => {
+            const fits = OUTSIDE_NEWS.find(n => n.text === text).fits
+            if (o.scenarioId) assert.equal(fits.includes(o.scenarioId), o.newsTrue[k], text)
+            else assert.equal(o.newsTrue[k], false)
+            if (o.newsTrue[k]) trueNews++
+        })
+        if (o.scenarioId) people++
+        else nobody++
+    }
+    const share = trueNews / (2 * people)
+    assert.ok(share > 0.8 && share < 0.9, `правдивих звісток ${share}`)
+    assert.ok(nobody / 3000 > 0.15 && nobody / 3000 < 0.25)
+})
+
+test('зовнішній світ у фіналі: хто допоміг знайти людей; знайдені люди додають шансів, вороги — ні', () => {
+    const team = [{ name: 'Оля', cards: { 'Професія': 'Радист', 'Багаж': 'Рація' } }]
+    const v = outsideVerdict({ scenarioId: 'friends', news: [], newsTrue: [true, false] }, team, { rooms: [] })
+    assert.equal(v.allies, true)
+    assert.deepEqual(v.helpers.map(h => h.what), ['Радист', 'Рація'])
+    assert.match(v.ending, /завдяки/)
+    assert.match(v.newsTruth, /лише одна/)
+    const alone = outsideVerdict({ scenarioId: 'friends', news: [] }, [{ name: 'Оля', cards: { 'Багаж': 'Рація' } }], { rooms: [] })
+    assert.equal(alone.allies, false, 'однієї картки замало')
+    assert.deepEqual(alone.helpers, [])
+    assert.equal(outsideVerdict({ scenarioId: 'hostile', news: [] }, team, { rooms: [] }).allies, false)
+    const none = outsideVerdict({ scenarioId: null, news: [], newsTrue: [false, false] }, team, { rooms: [] })
     assert.equal(none.peopleExist, false)
+    assert.equal(none.allies, false)
+
+    const threat = THREATS.find(t => t.text.startsWith('Пожежа на складі'))
+    const helper = [{ name: 'Ігор', cards: { 'Багаж': 'Вогнегасник' } }]
+    assert.equal(threatVerdict(threat, helper, { rooms: [] }).chance, 'medium')
+    assert.equal(threatVerdict(threat, helper, { rooms: [] }, '', true).chance, 'high')
 })
 
 test('баланс колод: у кожній ≥35 карток, мінусів не більше 70%, є плюси', () => {
@@ -165,6 +207,7 @@ test('рід у картках: форми «він/вона» впізнают�
         }
     }
     assert.equal(genderize('Пережив(-ла) катастрофу', 'f'), 'Пережила катастрофу')
+    assert.equal(genderize('Провів(-ла) 30 днів на самоті в лісі', 'f'), 'Провела 30 днів на самоті в лісі')
     assert.equal(genderize('Уже раз сидів(-ла) у бункері й вийшов(-ла) звідти сам(-а)', 'f'), 'Уже раз сиділа у бункері й вийшла звідти сама')
     assert.equal(genderize('Сліпий(-а)', 'm'), 'Сліпий')
 })

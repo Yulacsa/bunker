@@ -23,7 +23,7 @@ function allTexts() {
         else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { out.add(k); walk(x) }
     }
     walk([C.DECKS, C.ADULT_DECKS, C.LEGENDARY, C.PROFESSION_LEVELS.map(l => l.text), C.BUNKER_TRAITS, C.EPILOGUE,
-        C.OUTSIDE_SCENARIOS.map(s => s.text), C.OUTSIDE_NEWS, T.DISASTER_DESCRIPTIONS, T.THREATS.map(t => t.text), Object.values(C.HINTS)])
+        C.OUTSIDE_SCENARIOS.map(s => s.text), C.OUTSIDE_NEWS.map(n => n.text), T.DISASTER_DESCRIPTIONS, T.THREATS.map(t => t.text), T.THREAT_SIGNS.map(s => s.text), Object.values(C.HINTS)])
     const { DISASTERS, BUNKER_AREAS, BUNKER_STAY, BUNKER_SUPPLIES, BUNKER_ROOMS, ABILITY_POOL } = require('../index.js')
     walk([DISASTERS, BUNKER_AREAS, BUNKER_STAY, BUNKER_SUPPLIES, BUNKER_ROOMS])
     for (const list of Object.values(ABILITY_POOL)) for (const a of list) { out.add(a.name); out.add(a.desc); out.add(a.category) }
@@ -64,6 +64,7 @@ test('складені тексти: стаж, вік, конфлікти, «х�
     assert.equal(verdict.covered[0].what, 'Diabetes (insulin every day)')
     assert.equal(verdict.covered[0].by, 'Insulin supply (Bunker)')
     assert.equal(verdict.troubles[0].who, 'Оля and Лікар')
+    assert.equal(trDeep({ who: 'Оля і Бункер' }, 'en').who, 'Оля and Bunker', 'конфлікт картки з особливістю бункера')
     assert.equal(trDeep({ hints: { 'Сліпа': 'Не бачить зовсім, добре орієнтується на слух і дотик' } }, 'en').hints.Blind,
         "Can't see at all, gets around well by sound and touch")
     assert.deepEqual(trDeep({ text: 'Пожежа' }, 'uk'), { text: 'Пожежа' }, 'українська кімната — без змін')
@@ -136,14 +137,6 @@ test('помилки — мовою гравця, а не кімнати', async
     uk.emit('JOIN_ROOM', { roomCode: 'ZZZZ', playerName: 'B' })
     assert.equal((await e1).message, 'Room not found')
     assert.equal((await e2).message, 'Кімнату не знайдено')
-})
-
-test('довідник карток англійською', async () => {
-    const res = await fetch(`${url}/api/cards?lang=en`)
-    const body = await res.json()
-    assert.ok(body.categories['Професія'].includes('Surgeon'), 'ключі категорій лишаються, назви — англійською')
-    assert.ok(body.hints.Vitiligo)
-    assert.ok(!CYRILLIC.test(JSON.stringify(Object.values(body.categories))))
 })
 
 // Сайт: кожен t('…') має переклад у bunker-game/src/i18n/en.json

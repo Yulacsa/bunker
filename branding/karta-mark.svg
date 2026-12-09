@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="БУНКЕР">
+    <g stroke="#0a0a0a" stroke-width="12">
+      <rect x="142" y="84" width="228" height="336" rx="26" fill="#6b5a2a" transform="rotate(-17 256 470)"/>
+      <rect x="142" y="84" width="228" height="336" rx="26" fill="#96803b" transform="rotate(17 256 470)"/>
+      <rect x="136" y="72" width="240" height="356" rx="28" fill="#c8a84b"/>
+    </g>
+    <rect x="154" y="90" width="204" height="320" rx="16" fill="none" stroke="#0a0a0a" stroke-width="7"/>
+    <circle cx="178" cy="114" r="8" fill="#0a0a0a"/><circle cx="334" cy="114" r="8" fill="#0a0a0a"/><circle cx="178" cy="386" r="8" fill="#0a0a0a"/><circle cx="334" cy="386" r="8" fill="#0a0a0a"/>
+    <circle cx="256" cy="250" r="74" fill="none" stroke="#0a0a0a" stroke-width="15"/><path d="M256 250L256 176" stroke="#0a0a0a" stroke-width="12"/><path d="M256 250L326.4 227.1" stroke="#0a0a0a" stroke-width="12"/><path d="M256 250L299.5 309.9" stroke="#0a0a0a" stroke-width="12"/><path d="M256 250L212.5 309.9" stroke="#0a0a0a" stroke-width="12"/><path d="M256 250L185.6 227.1" stroke="#0a0a0a" stroke-width="12"/><circle cx="256" cy="250" r="19.98" fill="#0a0a0a"/><circle cx="256" cy="250" r="8.14" fill="#c8a84b"/></svg>

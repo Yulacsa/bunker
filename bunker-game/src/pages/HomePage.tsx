@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import supabase from '../lib/supabase'
+import { getSession } from '../lib/session'
 import { createCheckoutSession, getMe, getVipStatus, formatPrice } from '../lib/api'
 import type { Price } from '../lib/api'
 import 'bootstrap-icons/font/bootstrap-icons.css'
@@ -11,6 +12,8 @@ import socket from '../lib/socket'
 import LanguageSwitcher from '../components/LanguageSwitcher'
 import { PaymentTerms } from '../components/LegalLinks'
 import PublicRooms from '../components/PublicRooms'
+import Logo from '../components/Logo'
+import RoomNotice from '../components/RoomNotice'
 import { useT, useDocumentLang } from '../i18n'
 
 import { SUPPORT_URL } from '../lib/links'
@@ -43,13 +46,17 @@ export default function HomePage() {
     useDocumentLang()
 
     useEffect(() => {
-        supabase.auth.getSession().then(({ data }) => {
-            if (!data.session) {
+        getSession().then(session => {
+            if (!session) {
                 navigate('/')
                 return
             }
-            const userEmail = data.session.user.email ?? ''
-            setEmail(userEmail)
+            // Головна — для акаунтів. Гість може лише зайти в готову кімнату
+            if (session.isGuest) {
+                navigate('/join', { replace: true })
+                return
+            }
+            setEmail(session.email)
             getMe().then(me => { setIsVip(me.isVip); setPrice(me.price) })
         })
     }, [navigate])
@@ -108,15 +115,17 @@ export default function HomePage() {
 
             <div style={{ position: 'relative', zIndex: 1, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <div className="logo-block">
-                    <h1 className="logo">{t('БУНКЕР')}</h1>
+                    <Logo />
                     <p className="subtitle">{t('гра на виживання')}</p>
                 </div>
                 <div className="card">
+                    <RoomNotice />
                     <LanguageSwitcher />
                     <div className="home_card_top">
-                        <div className='email_profil'> {email}</div>
+                        <div className='email_profil'>{email}</div>
                         <input type="button" value={t('ВИЙТИ')} onClick={() => {
-                            { socket.disconnect(); supabase.auth.signOut().then(() => navigate('/')) }
+                            socket.disconnect()
+                            supabase.auth.signOut().then(() => navigate('/'))
                         }} />
                     </div>
                     <button
@@ -290,8 +299,6 @@ export default function HomePage() {
                             {t('Підтримка, відгуки й правила — у Telegram-боті')}
                         </a>
                     </div>
-
-
                 </div>
             </div>
         </div>

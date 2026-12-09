@@ -54,7 +54,7 @@ const NAME_KEYS = new Set([
 ])
 const ABILITY_KEYS = new Set(['eliminatedAbility', 'myAbility', 'ability'])
 // «Хто»: імʼя гравця або «Бункер», або «Оля і Петро» (конфлікт двох карток)
-const trWho = (who) => (who === 'Бункер' ? 'Bunker' : who.replace(/ і /g, ' and '))
+const trWho = (who) => who.split(' і ').map(w => (w === 'Бункер' ? 'Bunker' : w)).join(' and ')
 // «Інгалятор (Оля)» — картка й імʼя того, в кого вона
 function trBy(by) {
     const m = /^(.*) \(([^()]*)\)$/.exec(by)

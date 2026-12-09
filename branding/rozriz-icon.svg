@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="БУНКЕР"><rect width="512" height="512" fill="#0a0a0a"/><g transform="translate(256 256) scale(.86) translate(-256 -256)">
+    <clipPath id="p7"><rect x="112" y="46" width="288" height="420" rx="30"/></clipPath>
+    <g clip-path="url(#p7)">
+      <rect x="112" y="46" width="288" height="420" fill="#1c180e"/>
+      <path fill="#7d6a31" d="M112 190V128H146V106L168 122V190ZM176 190V92L206 112L214 98V190ZM296 190V116L312 124V84H342V190ZM350 190V136L372 120L400 142V190Z"/>
+      <rect x="112" y="188" width="288" height="280" fill="#c8a84b"/>
+      <path fill="#0a0a0a" d="M236 188H276V290H342A22 22 0 0 1 364 312V408A22 22 0 0 1 342 430H170A22 22 0 0 1 148 408V312A22 22 0 0 1 170 290H236Z"/>
+      <path d="M244 206H268M244 226H268M244 246H268M244 266H268M244 286H268" stroke="#f3dc94" stroke-width="7"/>
+      <g transform="translate(192 430) scale(0.56)" fill="#f3dc94"><circle cy="-116" r="30"/><path d="M-50 0V-34A42 42 0 0 1-8-76H8A42 42 0 0 1 50-34V0Z"/></g><g transform="translate(256 430) scale(0.56)" fill="#f3dc94"><circle cy="-116" r="30"/><path d="M-50 0V-34A42 42 0 0 1-8-76H8A42 42 0 0 1 50-34V0Z"/></g><g transform="translate(320 430) scale(0.56)" fill="#f3dc94"><circle cy="-116" r="30"/><path d="M-50 0V-34A42 42 0 0 1-8-76H8A42 42 0 0 1 50-34V0Z"/></g>
+    </g>
+    <path fill="#f3dc94" d="M222 188V176H244V164H268V176H290V188Z"/>
+    <rect x="112" y="46" width="288" height="420" rx="30" fill="none" stroke="#c8a84b" stroke-width="16"/></g></svg>

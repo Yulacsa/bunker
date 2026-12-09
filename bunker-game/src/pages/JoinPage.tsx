@@ -1,37 +1,51 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import supabase from '../lib/supabase'
+import { ensureSession, getSession } from '../lib/session'
 import { useGameStore } from '../store/gameStore'
 import LanguageSwitcher from '../components/LanguageSwitcher'
+import Logo from '../components/Logo'
+import RoomNotice from '../components/RoomNotice'
 import { useT, useDocumentLang } from '../i18n'
 
 const MAX_NAME_LENGTH = 20
 
-// Сторінка посилання-запрошення /join/КОД: друг вводить лише імʼя і одразу потрапляє в кімнату
+// Вхід у готову кімнату, реєстрація не потрібна:
+//   /join/КОД — посилання-запрошення, друг вводить лише імʼя
+//   /join     — гравець вводить імʼя і код кімнати
 export default function JoinPage() {
     const navigate = useNavigate()
-    const { code = '' } = useParams()
-    const roomCode = code.trim().toUpperCase()
+    const { code: linkCode } = useParams()
+    const [typedCode, setTypedCode] = useState('')
+    const roomCode = (linkCode ?? typedCode).trim().toUpperCase()
     const isValidCode = /^[A-Z0-9]{3,8}$/.test(roomCode)
     const [name, setName] = useState('')
-    const [checking, setChecking] = useState(true)
+    const [signedIn, setSignedIn] = useState(true) // без акаунта показуємо ще й посилання на вхід
+    const [joining, setJoining] = useState(false)
+    const [errorMsg, setErrorMsg] = useState('')
     const t = useT()
     useDocumentLang()
 
     useEffect(() => {
-        supabase.auth.getSession().then(({ data }) => {
-            if (!data.session) {
-                // Спершу вхід, потім — назад сюди
-                navigate(`/?next=${encodeURIComponent(`/join/${roomCode}`)}`, { replace: true })
-                return
-            }
-            setChecking(false)
-        })
-    }, [navigate, roomCode])
+        getSession().then(session => setSignedIn(!!session && !session.isGuest))
+    }, [])
 
-    function join() {
+    // Реєстрація не потрібна: хто без акаунта — заходить гостем
+    async function join() {
         const cleanName = name.trim()
-        if (!cleanName) return
+        if (!cleanName || !roomCode || joining) return
+        if (!isValidCode) {
+            setErrorMsg(t('Некоректний код кімнати'))
+            return
+        }
+        setJoining(true)
+        setErrorMsg('')
+        try {
+            await ensureSession()
+        } catch (err) {
+            setErrorMsg(err instanceof Error ? err.message : t('Не вдалося підключитися до сервера'))
+            setJoining(false)
+            return
+        }
         const store = useGameStore.getState()
         store.setPlayerName(cleanName)
         store.setRoomCode(roomCode)
@@ -40,21 +54,20 @@ export default function JoinPage() {
         navigate('/lobby')
     }
 
-    if (checking) return <div className="screen" />
-
     return (
         <div className="screen">
             <div className="logo-block">
-                <h1 className="logo">{t('БУНКЕР')}</h1>
-                <p className="subtitle">{t('тебе запросили в гру')}</p>
+                <Logo />
+                <p className="subtitle">{linkCode ? t('тебе запросили в гру') : t('вхід у кімнату')}</p>
             </div>
             <div className="card">
                 <LanguageSwitcher />
-                {isValidCode ? (
+                <RoomNotice />
+                {!linkCode || isValidCode ? (
                     <>
-                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '14px' }}>
+                        {linkCode && <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '14px' }}>
                             {t('Кімната')} <span style={{ color: 'var(--accent)', letterSpacing: '0.15em', fontWeight: 600 }}>{roomCode}</span>
-                        </div>
+                        </div>}
                         <div className="field">
                             <label htmlFor="join-name">{t('Твоє імʼя в грі')}</label>
                             <input
@@ -68,16 +81,42 @@ export default function JoinPage() {
                                 autoFocus
                             />
                         </div>
-                        <button className="btn full" onClick={join} disabled={!name.trim()}>{t('УВІЙТИ В КІМНАТУ')}</button>
+                        {!linkCode && (
+                            <div className="field">
+                                <label htmlFor="join-code">{t('Код кімнати')}</label>
+                                <input
+                                    id="join-code"
+                                    type="text"
+                                    maxLength={8}
+                                    autoComplete="off"
+                                    autoCapitalize="characters"
+                                    placeholder={t('Попроси код у того, хто створив кімнату')}
+                                    value={typedCode}
+                                    onChange={(e) => setTypedCode(e.target.value.toUpperCase())}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') join() }}
+                                />
+                            </div>
+                        )}
+                        {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}
+                        <button className="btn full" onClick={join} disabled={!name.trim() || !roomCode || joining}>{t('УВІЙТИ В КІМНАТУ')}</button>
                     </>
                 ) : (
                     <p role="alert" style={{ color: 'var(--red2)', fontSize: '13px', marginBottom: '12px' }}>
                         {t('Посилання некоректне — попроси друга надіслати його ще раз.')}
                     </p>
                 )}
+                {!signedIn && (!linkCode || isValidCode) && (
+                    <button
+                        type="button"
+                        onClick={() => navigate(linkCode ? `/?next=${encodeURIComponent(`/join/${roomCode}`)}` : '/?tab=register')}
+                        style={{ display: 'block', margin: '14px auto 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+                    >
+                        {linkCode ? t('У мене є акаунт') : t('Хочу створити свою кімнату — зареєструватись')}
+                    </button>
+                )}
                 <button
                     type="button"
-                    onClick={() => navigate('/home')}
+                    onClick={() => navigate('/')} // з акаунтом сторінка входу сама веде на головну
                     style={{ display: 'block', margin: '14px auto 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
                 >
                     {t('На головну')}

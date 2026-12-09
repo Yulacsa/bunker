@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="БУНКЕР"><rect width="512" height="512" fill="#0a0a0a"/><g transform="translate(256 256) scale(.86) translate(-256 -256)">
+    <path fill="#c8a84b" d="M112 72H388V148H200V206H296A118 118 0 0 1 296 440H112Z"/>
+    <path fill="#0a0a0a" d="M194 406V332A62 62 0 0 1 318 332V406Z"/>
+    <g transform="translate(256 406) scale(0.78)" fill="#f3dc94"><circle cy="-116" r="30"/><path d="M-50 0V-34A42 42 0 0 1-8-76H8A42 42 0 0 1 50-34V0Z"/></g></g></svg>

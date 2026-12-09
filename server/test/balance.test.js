@@ -2,7 +2,7 @@
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { startServer, stopServer, connect, once, wait, createRoom, makeGame, readyUp, castVotes } = require('./helpers')
-const { THREATS, DISASTER_DESCRIPTIONS } = require('../content')
+const { THREATS, THREAT_SIGNS, DISASTER_DESCRIPTIONS } = require('../content')
 
 let url, rooms, ioServer
 before(async () => { ({ url, rooms, io: ioServer } = await startServer()) })
@@ -18,6 +18,31 @@ test('«Підглядання: Дві» показує рівно дві зак
     const values = (await peek)?.values || {}
     assert.equal(Object.keys(values).length, 2)
     assert.ok(!('Професія' in values), 'професія вже відкрита — її не підглядаємо')
+})
+
+test('Підглянуте лишається після оновлення сторінки — і лише в того, хто підглядав', async () => {
+    const { ps, code } = await makeGame(url, 105)
+    const room = rooms.get(code)
+    const target = ps[1].playerId
+    room.abilities = { [ps[0].playerId]: ability('spy_health', 'Підглядання: Здоровʼя', { peekCat: 'Здоровя' }) }
+    const peek = once(ps[0], 'PEEK_RESULT')
+    ps[0].emit('USE_ABILITY', { roomCode: code, targetId: target })
+    const seen = { Здоровя: room.cards[target]['Здоровя'] }
+    const result = await peek
+    assert.equal(result.targetId, target)
+    assert.deepEqual(result.values, seen)
+
+    const stateOf = async (p) => {
+        const state = once(p, 'GAME_STARTED')
+        p.emit('GET_GAME_STATE', { roomCode: code })
+        return state
+    }
+    assert.deepEqual((await stateOf(ps[0])).peeked, { [target]: seen })
+    for (const other of [ps[1], ps[2]]) {
+        const state = await stateOf(other)
+        assert.deepEqual(state.peeked, {})
+        assert.equal(state.revealedCards[target]['Здоровя'], undefined, 'для інших картка закрита')
+    }
 })
 
 test('«Обмін: Всі закриті» не чіпає відкриті карти; лічильник здібностей оновлюється', async () => {
@@ -50,7 +75,7 @@ test('«Вето: Скасування» бачать усі', async () => {
     assert.equal((await seen)?.abilityName, 'Вето: Скасування')
 })
 
-test('Загроза таємна до середини гри, потім відкривається, а в кінці — вирок', async () => {
+test('4 гравці: підказка — після карток 1-го раунду, загроза — перед 2-м, звістка — після його карток, у кінці — вирок', async () => {
     const ps = []
     for (let i = 0; i < 4; i++) ps.push(await connect(url, `t${130 + i}`, `threat-tab-${i}`))
     const code = await createRoom(ps[0], 'Х')
@@ -63,6 +88,9 @@ test('Загроза таємна до середини гри, потім ві�
     ps[1].emit('GET_GAME_STATE', { roomCode: code })
     const s = await state
     assert.equal(s.threat, null)
+    assert.equal(s.threatSign, null, 'на старті підказки немає')
+    const order = []
+    ps[1].onAny((event, data) => { if (['THREAT_SIGN', 'OUTSIDE_NEWS', 'THREAT_REVEALED', 'VOTE_STARTED'].includes(event)) order.push([event, data]) })
     // Набір карток випадковий — опис катастрофи може бути з тематичного набору
     const { PACK_DISASTER_DESCRIPTIONS, PACKS } = require('../packs')
     assert.equal(s.disasterDesc, DISASTER_DESCRIPTIONS[s.disaster] || PACK_DISASTER_DESCRIPTIONS[s.disaster])
@@ -74,6 +102,8 @@ test('Загроза таємна до середини гри, потім ві�
     const threat = await revealed
     const full = [...THREATS, ...Object.values(PACKS).flatMap(p => p.threats)].find(t => t.text === threat?.text)
     assert.ok(full)
+    const sign = THREAT_SIGNS.find(x => x.text === order[0][1].text)
+    assert.ok(sign.threats.includes(full.text), 'підказка підходить до загрози')
     assert.equal(threat.helps, undefined, 'що допоможе — гравці не бачать')
 
     const alive = ps.slice(0, 3)
@@ -82,9 +112,48 @@ test('Загроза таємна до середини гри, потім ві�
     await castVotes(code, [[ps[0], ps[2]], [ps[1], ps[2]], [ps[2], ps[0]]])
     const r = await final
     assert.equal(r.gameOver, true)
+    assert.deepEqual(order.map(([e]) => e), ['THREAT_SIGN', 'VOTE_STARTED', 'THREAT_REVEALED', 'OUTSIDE_NEWS', 'VOTE_STARTED'])
+    assert.doesNotMatch(`${r.outside.truth} ${r.outside.newsTruth}`, /[Зз]вістки|одна/, 'звістка була одна')
     assert.equal(r.threat, threat.text)
     assert.ok(['high', 'medium', 'low'].includes(r.threatVerdict.chance))
     for (const m of r.threatVerdict.matches) assert.ok(full.helps.includes(m.what.split(' · ')[0]), m.what)
+})
+
+test('розклад: за раз щось одне, підказка завжди раніше за загрозу', () => {
+    const { storySchedule } = require('../deal')
+    for (let n = 4; n <= 30; n++) {
+        const out = n - Math.ceil(n / 3)
+        const p = storySchedule(out)
+        assert.equal(p.threat, out - 1, 'загроза — перед останнім раундом')
+        assert.ok(p.sign < p.threat)
+        assert.equal(new Set(p.news).size, p.news.length, 'звістки — у різних раундах')
+        assert.ok(p.news.every(x => x >= 0 && x < out))
+        if (p.signAfterCards) assert.ok(!p.news.includes(p.sign))
+    }
+})
+
+test('8 гравців: підказка посередині, загроза — перед останнім раундом, навіть якщо хтось просто вийшов', async () => {
+    const ps = []
+    for (let i = 0; i < 8; i++) ps.push(await connect(url, `t${150 + i}`, `late-tab-${i}`))
+    const code = await createRoom(ps[0], 'Х')
+    for (let i = 1; i < 8; i++) { ps[i].emit('JOIN_ROOM', { roomCode: code, playerName: `П${i}` }); await wait(30) }
+    ps[0].emit('START_GAME', { roomCode: code }); await wait(200)
+    const room = rooms.get(code)
+    // Виживуть 3, вибути мають 5
+    const state = []
+    for (const i of [7, 6, 5]) {
+        ps[i].emit('SURRENDER', { roomCode: code }); await wait(80)
+        state.push([room.signShown, room.threatRevealed])
+    }
+    assert.deepEqual(state, [[false, false], [true, false], [true, false]])
+    const revealed = once(ps[0], 'THREAT_REVEALED')
+    ps[4].emit('LEAVE_ROOM', { roomCode: code })
+    assert.equal((await revealed)?.text, room.threat.text)
+    assert.equal(room.phase, 'game')
+    assert.equal(room.outsideNewsShown, 0, 'звістка чекає, поки всі відкриють картки')
+    for (const s of ps.slice(0, 4)) s.emit('REVEAL_CARD', { roomCode: code, category: 'Вік' })
+    await wait(120)
+    assert.equal(room.outsideNewsShown, 1, 'не дві одразу')
 })
 
 test('Id гравця не розкриває акаунт і не змінюється для тієї ж вкладки', async () => {

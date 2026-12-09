@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useGameStore } from '../store/gameStore'
 import socket from '../lib/socket'
@@ -6,7 +7,7 @@ import type { Player, CardCategory, AbilityCard } from '../types'
 import { CATEGORIES, HintsContext } from '../game/data'
 import type { AbilityStats, CardValues, GamePhase, JustRevealed, ReadyStatus, RevealedCards, RoundResult, Threat, TieChoice, TieDecision } from '../game/data'
 import BunkerInfo from '../components/game/BunkerInfo'
-import ThreatBanner from '../components/game/ThreatBanner'
+import ThreatBanner, { ThreatSignBanner } from '../components/game/ThreatBanner'
 import OutsideNewsBanner from '../components/game/OutsideNewsBanner'
 import ConfirmDialog from '../components/game/ConfirmDialog'
 import GameHeader from '../components/game/GameHeader'
@@ -24,11 +25,27 @@ import RulesModal from '../components/RulesModal'
 import MobileActionBar from '../components/game/MobileActionBar'
 import { getAttention } from '../lib/attention'
 import { useMarks } from '../game/notes'
+import { useChat } from '../game/chat'
+import Chat from '../components/Chat'
+import EliminatedPlayers from '../components/game/EliminatedPlayers'
+import KickDialog from '../components/game/KickDialog'
+import { rememberRoomClosed } from '../lib/roomClosed'
+import type { RoomClosedInfo } from '../lib/roomClosed'
 import TieDecisionPanel from '../components/game/TieDecisionPanel'
 import { useT, tNow, useDocumentLang } from '../i18n'
 
 
-type Confirm = 'surrender' | 'leave' | 'newLobby' | null
+// Скільки карток гравців у ряд, щоб останній ряд був якомога повніший: 8 гравців — 4 + 4, а не 5 + 3
+function bestColumns(count: number, max: number): number {
+    if (count <= max) return Math.max(count, 2)
+    const empty = (cols: number) => (cols - count % cols) % cols
+    let best = max
+    for (let cols = max - 1; cols >= 3; cols--) if (empty(cols) < empty(best)) best = cols
+    return best
+}
+const tableColumns = (count: number) => ({ '--cols-m': bestColumns(count, 4), '--cols-l': bestColumns(count, 5) }) as CSSProperties
+
+type Confirm = 'surrender' | 'leave' | 'newLobby' | 'kick' | null
 
 // Що з відповіді сервера (ROUND_RESULT) показує оверлей результату раунду
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -37,7 +54,7 @@ const toRoundResult = (r: any): RoundResult => ({
     eliminatedName: r.eliminatedName, eliminatedCards: r.eliminatedCards,
     gameOver: r.gameOver, survivors: r.survivors,
     allRevealedCards: r.revealedCards, allPlayers: r.players,
-    voteBreakdown: r.voteBreakdown, abilityEvents: r.abilityEvents,
+    voteCounts: r.voteCounts, abilityEvents: r.abilityEvents,
     roundLog: r.roundLog, threat: r.threat, threatVerdict: r.threatVerdict, outside: r.outside, epilogue: r.epilogue,
     eliminatedAbility: r.eliminatedAbility,
 })
@@ -54,6 +71,9 @@ export default function GamePage() {
     const notifIdRef = useRef(0)
     // Мої позначки про гравців — лише в цьому браузері
     const { marks, setMark } = useMarks(roomCode)
+
+    const chat = useChat()
+    const [isPublic, setIsPublic] = useState(false)
 
     const [loaded, setLoaded] = useState(false)
     const [players, setPlayers] = useState<Record<string, Player>>({})
@@ -75,13 +95,17 @@ export default function GamePage() {
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
     const [abilityStats, setAbilityStats] = useState<AbilityStats | null>(null)
 
-    // Опис катастрофи і загроза (зʼявляється на середині гри)
+    // Опис катастрофи, підказка про загрозу (посеред гри) і сама загроза (перед останнім раундом)
     const [disasterDesc, setDisasterDesc] = useState('')
+    const [threatSign, setThreatSign] = useState('')
     const [threat, setThreat] = useState<Threat | null>(null)
-    // Звістки ззовні (правда чи ні — дізнаються в кінці) і пояснення незрозумілих карток
-    const [outsideNews, setOutsideNews] = useState<string[]>([])
+    // Пояснення незрозумілих карток (кнопка ⓘ)
     const [hints, setHints] = useState<Record<string, string>>({})
+    // Звістки ззовні (правда чи ні — дізнаються в кінці)
+    const [outsideNews, setOutsideNews] = useState<string[]>([])
     const [peekResult, setPeekResult] = useState<{ targetName: string; values: Record<string, string> } | null>(null)
+    // Підглянуті картки інших: лишаються на їхніх картках до кінця гри, бачу лише я
+    const [peeked, setPeeked] = useState<RevealedCards>({})
     const [redirectChoices, setRedirectChoices] = useState<{ id: string; name: string }[]>([])
     const [revoteAvailable, setRevoteAvailable] = useState(false)
 
@@ -89,7 +113,7 @@ export default function GamePage() {
     const [ready, setReady] = useState<ReadyStatus | null>(null)
     const [myVote, setMyVote] = useState('')
     const [selectedVoteTarget, setSelectedVoteTarget] = useState('')
-    const [voteCount, setVoteCount] = useState<{ voted: number; total: number } | null>(null)
+    const [voteCount, setVoteCount] = useState<{ voted: number; total: number; waitingIds?: string[] } | null>(null)
     const [voteBlocked, setVoteBlocked] = useState(false)
     const [tiedCandidates, setTiedCandidates] = useState<string[]>([])
 
@@ -116,6 +140,7 @@ export default function GamePage() {
         // Повний стан від сервера — і при першому вході, і після оновлення сторінки / розриву
         socket.on('GAME_STARTED', (s) => {
             setLoaded(true)
+            setIsPublic(!!s.isPublic)
             setMyCards(s.myCards)
             setPlayers(s.players)
             setRevealedCards(s.revealedCards)
@@ -125,12 +150,14 @@ export default function GamePage() {
             setRevealsThisRound(revealedNow.length)
             setMyRevealedThisRound(revealedNow)
             setMyAbility(s.myAbility ?? null)
+            setPeeked(s.peeked ?? {})
+            setHints(s.hints ?? {})
             setAbilitiesEnabled(!!s.abilitiesEnabled)
             setAbilityStats(s.abilityStats ?? null)
             setDisasterDesc(s.disasterDesc ?? '')
+            setThreatSign(s.threatSign ?? '')
             setThreat(s.threat ?? null)
             setOutsideNews(s.outsideNews ?? [])
-            if (s.hints) setHints(s.hints)
             setIsBlockedReveal(!!s.blockedReveal)
             setPhase(s.phase === 'vote' ? 'vote' : 'game')
             setTiedCandidates(s.tiedCandidates ?? [])
@@ -189,6 +216,7 @@ export default function GamePage() {
 
         socket.on('VOTE_STARTED', (payload?: { tiedCandidates?: string[] }) => {
             setPhase('vote')
+            setRevoteAvailable(false)
             setMyVote('')
             setSelectedVoteTarget('')
             setVoteCount(null)
@@ -207,18 +235,19 @@ export default function GamePage() {
             setPhase('game')
             setMyVote('')
             setSelectedVoteTarget('')
-            setRevealsThisRound(0)
-            setMyRevealedThisRound([])
-            setIsBlockedReveal(false)
-            setVoteBlocked(false)
+            // Хтось здався посеред раунду — раунд той самий, відкрите цього раунду лишається
+            if (!r.midRound) {
+                setRevealsThisRound(0)
+                setMyRevealedThisRound([])
+                setIsBlockedReveal(false)
+                setVoteBlocked(false)
+                setReady(null) // готовність нового раунду одразу надішле сервер (READY_UPDATE)
+            }
             if (!r.tie) setTiedCandidates([]) // скидаємо при виключенні
             // Новий результат закриває старі вибори (наприклад, сервер вирішив сам після таймауту)
             setRevoteAvailable(!!r.revoteAvailable)
             setRedirectChoices([])
             setPanelsKey(k => k + 1)
-            // Новий раунд: ніхто не готовий; більшість — як на сервері (живі й підключені)
-            const aliveNow = Object.values(r.players as Record<string, Player>).filter(p => p.alive && p.connected !== false).length
-            setReady({ readyIds: [], needed: Math.floor(aliveNow / 2) + 1 })
             if (r.eliminatedId && r.eliminatedId === useGameStore.getState().myId) {
                 getAttention(tNow('✗ Тебе виключили — БУНКЕР'), [120, 60, 120])
             } else if (r.gameOver) {
@@ -254,17 +283,24 @@ export default function GamePage() {
             setOutsideNews(prev => [...prev, text])
             pushNotif(tNow('📻 Звістка ззовні: {text}', { text }))
         })
+        socket.on('THREAT_SIGN', ({ text }: { text: string }) => {
+            setThreatSign(text)
+            pushNotif(tNow('🔎 Підказка про загрозу: {text}', { text }))
+        })
         socket.on('THREAT_REVEALED', (th: Threat) => {
             setThreat(th)
             pushNotif(tNow('⚠ Загроза в бункері: {text}', { text: th.text }))
         })
-        socket.on('VOTE_COUNT', (c: { voted: number; total: number }) => setVoteCount(c))
+        socket.on('VOTE_COUNT', (c: { voted: number; total: number; waitingIds: string[] }) => setVoteCount(c))
         socket.on('MY_CARDS_UPDATE', ({ myCards: mc }: { myCards: CardValues }) => setMyCards(mc))
         socket.on('REVEALED_CARDS_UPDATE', ({ revealedCards: rc }: { revealedCards: RevealedCards }) => setRevealedCards(rc))
         socket.on('ABILITY_USED', ({ activatorName, abilityName }: { activatorName: string; abilityName: string }) => {
             pushNotif(`${activatorName}: ${abilityName}`)
         })
-        socket.on('PEEK_RESULT', (p: { targetName: string; values: Record<string, string> }) => setPeekResult(p))
+        socket.on('PEEK_RESULT', (p: { targetId: string; targetName: string; values: Record<string, string> }) => {
+            setPeekResult({ targetName: p.targetName, values: p.values })
+            setPeeked(prev => ({ ...prev, [p.targetId]: { ...prev[p.targetId], ...p.values } }))
+        })
         socket.on('REDIRECT_CHOICE', ({ voters }: { voters: { id: string; name: string }[] }) => {
             setRedirectChoices(voters)
             getAttention(tNow('⏳ Твій вибір! — БУНКЕР'), [200, 100, 200])
@@ -277,8 +313,8 @@ export default function GamePage() {
         socket.on('PLAYERS_UPDATE', (updated: Record<string, Player>) => setPlayers(updated))
         socket.on('VOTE_BLOCKED', () => setVoteBlocked(true))
         socket.on('GAME_RESTARTED', () => navigate('/lobby'))
-        socket.on('ROOM_CLOSED', () => {
-            useGameStore.getState().setRoomCode('')
+        socket.on('ROOM_CLOSED', (info: RoomClosedInfo) => {
+            rememberRoomClosed(info)
             navigate('/home')
         })
 
@@ -346,6 +382,11 @@ export default function GamePage() {
     const hasClosedCards = CATEGORIES.some(cat => !myRevealed[cat])
     const mustRevealFirst = !amReady && revealsThisRound === 0 && hasClosedCards && !isBlockedReveal
 
+    // Голосування — лише коли картку цього раунду відкрили всі
+    const waitingOthers = (ready?.waitingIds ?? []).filter(id => id !== myId && players[id]?.alive)
+    // На кого зараз чекає гра: картка, голос або вибір після нічиєї
+    const waitingIds = (tieDecision ? tieDecision.waitingIds : phase === 'vote' ? voteCount?.waitingIds : ready?.waitingIds) ?? []
+
     const screenPhase = tieDecision ? 'tie' as const : phase
 
     // Підказка «що робити зараз» — один конкретний наступний крок для мене
@@ -360,12 +401,17 @@ export default function GamePage() {
             const progress = voteCount ? ` (${voteCount.voted}/${voteCount.total})` : ''
             if (voteBlocked) return t('Цього раунду ти не голосуєш — тебе заблокували. Чекаємо інших') + progress
             if (myVote) return t('Голос прийнято. Чекаємо інших') + progress
-            if (selectedVoteTarget) return t('Натисни «Підтвердити», щоб віддати голос за {name}', { name: players[selectedVoteTarget]?.name ?? '…' })
+            if (selectedVoteTarget) return t('Натисни «Підтвердити», щоб вигнати: {name}', { name: players[selectedVoteTarget]?.name ?? '…' })
             if (tiedCandidates.length > 0) return t('Повторне голосування: натисни на картку одного з кандидатів')
             return t('Натисни на картку гравця, якого хочеш вигнати')
         }
+        if (revoteAvailable) return t('Чекаємо до 30 секунд: виключений гравець може скасувати рішення здібністю')
         if (isBlockedReveal) return t('Цього раунду тобі заблокували відкриття карток — переконуй словами')
-        if (mustRevealFirst) return t('Відкрий картку внизу, у «Мої картки», — тоді зможеш натиснути «Готовий»')
+        if (mustRevealFirst) return t('Відкрий картку в «Мої картки» — тоді зможеш натиснути «Готовий»')
+        if (waitingOthers.length > 0) {
+            const names = waitingOthers.slice(0, 3).map(id => players[id].name).join(', ') + (waitingOthers.length > 3 ? '…' : '')
+            return t('Обговорюйте. «Готовий» запрацює, коли картку відкриють усі. Чекаємо: {names}', { names })
+        }
         const readyText = ready ? ' ' + t('Готові: {n} з {needed} потрібних.', { n: ready.readyIds.length, needed: ready.needed }) : ''
         if (amReady) return t('Ти серед готових. Голосування почнеться, коли готова більшість.') + readyText
         return t('Обговорюйте скільки завгодно. Коли захочеш голосувати — натисни «Готовий».') + readyText
@@ -402,12 +448,21 @@ export default function GamePage() {
             {confirm === 'leave' && (
                 <ConfirmDialog
                     title={t('ВИЙТИ З ГРИ?')}
-                    text={t('Ти покинеш кімнату, і повернутися в цю партію вже не вийде.')}
+                    text={me?.isCreator
+                        ? t('Кімнату створено тобою: якщо вийдеш, гра закінчиться для всіх. Хочеш лише вибути, а інші хай грають? Обери «Здатись».')
+                        : t('Ти покинеш кімнату, і повернутися в цю партію вже не вийде.')}
                     confirmLabel={t('Так, вийти')}
                     cancelLabel={t('Залишитись')}
                     tone="danger"
                     onConfirm={() => { setConfirm(null); leaveGame() }}
                     onCancel={() => setConfirm(null)}
+                />
+            )}
+            {confirm === 'kick' && (
+                <KickDialog
+                    players={waitingIds.filter(id => id !== myId && players[id]).map(id => players[id])}
+                    onKick={(targetId) => { socket.emit('KICK_PLAYER', { roomCode, targetId }); setConfirm(null) }}
+                    onClose={() => setConfirm(null)}
                 />
             )}
             {confirm === 'newLobby' && (
@@ -426,6 +481,7 @@ export default function GamePage() {
                     {disasterDesc && <div style={{ fontSize: '12px', letterSpacing: 0, marginTop: '2px', opacity: 0.85 }}>{disasterDesc}</div>}
                 </div>
             )}
+            {threatSign && !threat && !roundResult?.gameOver && <ThreatSignBanner text={threatSign} />}
             {threat && !roundResult?.gameOver && <ThreatBanner threat={threat} />}
             {outsideNews.length > 0 && !roundResult?.gameOver && <OutsideNewsBanner news={outsideNews} />}
             {bunker && <BunkerInfo bunker={bunker} />}
@@ -444,13 +500,10 @@ export default function GamePage() {
                 phase={screenPhase}
                 amAlive={amAlive}
                 amHost={amHost}
-                amReady={amReady}
-                mustRevealFirst={mustRevealFirst}
-                ready={ready}
-                onToggleReady={() => socket.emit('TOGGLE_READY', { roomCode })}
                 onSurrender={() => setConfirm('surrender')}
                 onNewLobby={() => setConfirm('newLobby')}
                 onLeave={() => setConfirm('leave')}
+                onKick={() => setConfirm('kick')}
                 onRules={() => setShowRules(true)}
                 abilityStats={abilitiesEnabled ? abilityStats : null}
             />
@@ -466,7 +519,7 @@ export default function GamePage() {
                 <div className="next-step" role="status">👉 {getNextStep()}</div>
             </div>
 
-            <Notifications items={notifications} onClose={(id) => setNotifications(prev => prev.filter(n => n.id !== id))} />
+            <Notifications items={roundResult?.gameOver ? [] : notifications} onClose={(id) => setNotifications(prev => prev.filter(n => n.id !== id))} />
 
             {redirectChoices.length > 0 && (
                 <RedirectOverlay
@@ -477,16 +530,18 @@ export default function GamePage() {
             {peekResult && <PeekOverlay {...peekResult} onClose={() => setPeekResult(null)} />}
 
             <div className="game-layout">
-                <div className="table-area">
-                    {Object.values(players).map(player => (
+                <div className="table-area" style={tableColumns(alivePlayers.length)}>
+                    {alivePlayers.map(player => (
                         <PlayerCard
                             key={player.id}
                             player={player}
                             isMe={player.id === myId}
                             revealed={revealedCards[player.id] ?? {}}
+                            peeked={peeked[player.id] ?? {}}
                             voteMode={voteModeFor(player)}
                             choice={phase === 'vote' ? (myVote === player.id ? 'voted' : !myVote && selectedVoteTarget === player.id ? 'selected' : null) : null}
                             isReady={phase === 'game' && !!ready?.readyIds.includes(player.id)}
+                            isWaiting={waitingIds.includes(player.id)}
                             justRevealedCategory={justRevealed?.playerId === player.id ? justRevealed.category : null}
                             onSelect={() => setSelectedVoteTarget(player.id)}
                             extra={player.id !== myId && (
@@ -503,6 +558,8 @@ export default function GamePage() {
                         onChoose={(choice) => socket.emit('TIE_CHOICE', { roomCode, choice })}
                     />
                 )}
+                <EliminatedPlayers players={Object.values(players).filter(p => !p.alive)} revealedCards={revealedCards} myId={myId} />
+                {isPublic && !roundResult?.gameOver && <Chat collapsible roomCode={roomCode} myId={myId} messages={chat.messages} error={chat.error} canWrite={amAlive} />}
 
                 {amAlive && (
                     <div className="my-actions" id="my-actions">
@@ -517,21 +574,6 @@ export default function GamePage() {
                                 maxRevealsThisRound={maxRevealsThisRound}
                                 onReveal={revealCard}
                             />
-                        )}
-                        {/* «Готовий» — одразу під картками: відкрив картку й натиснув, без гортання до шапки.
-                            На телефоні цю роль виконує нижня панель */}
-                        {screenPhase === 'game' && (
-                            <div className="ready-under-cards">
-                                <button
-                                    className={`btn ready-main${amReady ? ' on' : ''}`}
-                                    onClick={() => socket.emit('TOGGLE_READY', { roomCode })}
-                                    disabled={mustRevealFirst}
-                                    aria-pressed={amReady}
-                                >
-                                    {amReady ? t('✓ Готовий') : mustRevealFirst ? t('Спершу відкрий картку') : t('Готовий до голосування')}
-                                    {ready && ` (${ready.readyIds.length}/${ready.needed})`}
-                                </button>
-                            </div>
                         )}
                         {abilitiesEnabled && phase === 'game' && (
                             <AbilityPanel
@@ -562,6 +604,8 @@ export default function GamePage() {
                     phase={screenPhase}
                     amReady={amReady}
                     mustRevealFirst={mustRevealFirst}
+                    waitingOthers={waitingOthers.length}
+                    paused={revoteAvailable}
                     ready={ready}
                     hasVoted={!!myVote}
                     voteBlocked={voteBlocked}
@@ -576,6 +620,7 @@ export default function GamePage() {
                     result={roundResult}
                     revoteAvailable={revoteAvailable}
                     amHost={amHost}
+                    chat={isPublic && <Chat roomCode={roomCode} myId={myId} messages={chat.messages} error={chat.error} canWrite />}
                     onClose={() => setRoundResult(null)}
                     onPlayAgain={() => socket.emit('RESTART_GAME', { roomCode })}
                     onHome={leaveGame}
