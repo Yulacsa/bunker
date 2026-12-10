@@ -1,25 +1,26 @@
 import type { Bunker } from '../../types'
 import { useT } from '../../i18n'
 
-// Що є в бункері — від цього залежить, чиї навички потрібні
+// Що є в бункері — від цього залежить, чиї навички потрібні. Кожен факт — окрема плитка
 export default function BunkerInfo({ bunker }: { bunker: Bunker }) {
     const t = useT()
-    const item = (label: string, value: string) => (
-        <span style={{ textAlign: 'center' }}>
-            <span style={{ color: 'var(--text3)' }}>{label}: </span>{value}
-        </span>
+    const tile = (label: string, value: string, wide = false) => (
+        <div className={`bunker-tile${wide ? ' wide' : ''}`}>
+            <div className="bunker-tile-label">{label}</div>
+            <div className="bunker-tile-value">{value}</div>
+        </div>
     )
     return (
-        <div style={{ background: 'var(--surface2)', borderBottom: '1px solid var(--border)', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', padding: '6px 12px', display: 'flex', flexWrap: 'wrap', gap: '6px 16px', justifyContent: 'center' }}>
-            <span style={{ color: 'var(--accent)' }}>{t('🏚 БУНКЕР')}</span>
-            {item(t('Площа'), bunker.area)}
-            {item(t('Сидіти'), bunker.stay)}
-            {item(t('Запаси'), bunker.supplies)}
-            {item(t('Є'), bunker.rooms.join(', '))}
-            {bunker.trait && item(t('Особливість'), bunker.trait)}
-            <span className="info-hint" style={{ flexBasis: '100%', textAlign: 'center', color: 'var(--text3)' }}>
-                {t('Доводь, чим ти корисний(-на) саме для цього бункера')}
-            </span>
-        </div>
+        <section className="bunker-panel" aria-label={t('Ваш бункер')}>
+            <div className="bunker-panel-title">{t('🏚 ВАШ БУНКЕР')}</div>
+            <div className="bunker-tiles">
+                {tile(t('Площа'), bunker.area)}
+                {tile(t('Сидіти'), bunker.stay)}
+                {tile(t('Запаси'), bunker.supplies)}
+                {tile(t('Є всередині'), bunker.rooms.join(' · '), true)}
+                {bunker.trait && tile(t('Особливість'), bunker.trait, true)}
+            </div>
+            <div className="info-hint bunker-panel-hint">{t('Доводь, чим ти корисний(-на) саме для цього бункера')}</div>
+        </section>
     )
 }

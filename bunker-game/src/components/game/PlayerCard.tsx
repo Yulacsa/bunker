@@ -1,6 +1,6 @@
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { Player, CardCategory } from '../../types'
-import { CATEGORIES, CAT_ICON, CAT_LABEL, noBreak } from '../../game/data'
+import { CATEGORIES, CAT_ICON, CAT_LABEL, catStyle, noBreak } from '../../game/data'
 import type { CardValues } from '../../game/data'
 import CardHint from './CardHint'
 import { useT } from '../../i18n'
@@ -85,7 +85,7 @@ export default function PlayerCard({ player, isMe, revealed, peeked, voteMode, c
                     const value = revealed[cat]
                     const fresh = justRevealedCategory === cat
                     return (
-                        <div key={cat} className={`trait${fresh ? ' just-revealed' : ''}`}>
+                        <div key={cat} className={`trait cat-colored${fresh ? ' just-revealed' : ''}`} style={catStyle(cat)}>
                             <span className="trait-cat" title={t(CAT_LABEL[cat])}>
                                 <span aria-hidden="true">{CAT_ICON[cat]}</span>
                                 <span className="trait-cat-label"> {t(CAT_LABEL[cat])}</span>
@@ -98,7 +98,7 @@ export default function PlayerCard({ player, isMe, revealed, peeked, voteMode, c
                     )
                 })}
                 {peekedCats.map(cat => (
-                    <div key={cat} className="trait peeked">
+                    <div key={cat} className="trait peeked cat-colored" style={catStyle(cat)}>
                         <span className="trait-cat" title={t(CAT_LABEL[cat])}>
                             <span aria-hidden="true">{CAT_ICON[cat]}</span>
                             <span className="trait-cat-label"> {t(CAT_LABEL[cat])}</span>

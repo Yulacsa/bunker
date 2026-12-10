@@ -97,6 +97,9 @@ export default function GamePage() {
 
     // Опис катастрофи, підказка про загрозу (посеред гри) і сама загроза (перед останнім раундом)
     const [disasterDesc, setDisasterDesc] = useState('')
+    // Шапку (опис катастрофи й бункер) на телефоні можна згорнути — тоді картки гравців ближче. Вибір памʼятаємо
+    const [topCollapsed, setTopCollapsed] = useState(() => localStorage.getItem('bunker.topCollapsed') === '1')
+    const toggleTop = () => setTopCollapsed(v => { localStorage.setItem('bunker.topCollapsed', v ? '0' : '1'); return !v })
     const [threatSign, setThreatSign] = useState('')
     const [threat, setThreat] = useState<Threat | null>(null)
     // Пояснення незрозумілих карток (кнопка ⓘ)
@@ -475,16 +478,30 @@ export default function GamePage() {
                 />
             )}
 
-            {disaster && (
-                <div style={{ background: 'var(--red2)', color: '#000', fontFamily: 'var(--font-mono)', fontSize: '12px', textAlign: 'center', padding: '6px', letterSpacing: '0.05em' }}>
-                    {t('⚠ КАТАСТРОФА: {text}', { text: disaster })}
-                    {disasterDesc && <div style={{ fontSize: '12px', letterSpacing: 0, marginTop: '2px', opacity: 0.85 }}>{disasterDesc}</div>}
+            {/* Шапка: катастрофа великими літерами, бункер плитками, події гри — окремими блоками */}
+            <div className={`top-panel${topCollapsed ? ' collapsed' : ''}`}>
+                {disaster && (
+                    <header className="disaster-head">
+                        <div className="disaster-head-label">{t('⚠ КАТАСТРОФА')}</div>
+                        <div className="disaster-head-title">{disaster}</div>
+                        {disasterDesc && <div className="disaster-head-desc">{disasterDesc}</div>}
+                    </header>
+                )}
+                {bunker && <BunkerInfo bunker={bunker} />}
+                {/* Кнопка видна лише на телефоні */}
+                {(disaster || bunker) && (
+                    <button type="button" className="top-panel-toggle" onClick={toggleTop} aria-expanded={!topCollapsed}>
+                        {topCollapsed ? t('▾ Показати опис і бункер') : t('▴ Згорнути')}
+                    </button>
+                )}
+            </div>
+            {!roundResult?.gameOver && (threatSign || threat || outsideNews.length > 0) && (
+                <div className="story-events">
+                    {threatSign && !threat && <ThreatSignBanner text={threatSign} />}
+                    {threat && <ThreatBanner threat={threat} />}
+                    {outsideNews.length > 0 && <OutsideNewsBanner news={outsideNews} />}
                 </div>
             )}
-            {threatSign && !threat && !roundResult?.gameOver && <ThreatSignBanner text={threatSign} />}
-            {threat && !roundResult?.gameOver && <ThreatBanner threat={threat} />}
-            {outsideNews.length > 0 && !roundResult?.gameOver && <OutsideNewsBanner news={outsideNews} />}
-            {bunker && <BunkerInfo bunker={bunker} />}
             {disconnected && (
                 <div role="alert" style={{ background: 'var(--surface2)', color: 'var(--text2)', fontFamily: 'var(--font-mono)', fontSize: '12px', textAlign: 'center', padding: '6px' }}>
                     {t('Звʼязок із сервером втрачено — перепідключаємось...')}

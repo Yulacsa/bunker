@@ -1,5 +1,6 @@
 // Спільні дані й типи екрана гри
 import { createContext, useContext } from 'react'
+import type { CSSProperties } from 'react'
 import type { CardCategory, Player } from '../types'
 
 export const CATEGORIES: CardCategory[] = ['Вік', 'Професія', 'Здоровя', 'Хобі', 'Багаж', 'Знання', 'Факт', 'Фобія']
@@ -17,6 +18,20 @@ export const CAT_LABEL: Record<string, string> = {
 }
 
 // Іконки категорій — на телефоні замість підписів
+// Свій колір у кожної категорії — щоб з першого погляду було видно, що це за картка
+export const CAT_COLOR: Record<string, string> = {
+    'Вік': '#c9c9c9',
+    'Професія': '#6aa8e0',
+    'Здоровя': '#e07070',
+    'Хобі': '#6cc28a',
+    'Багаж': '#d9a55a',
+    'Знання': '#4fc1c9',
+    'Факт': '#b48ede',
+    'Фобія': '#e08a5b',
+}
+// Колір категорії як CSS-змінна --c (її читають .cat-colored у index.css)
+export const catStyle = (cat: string): CSSProperties => ({ '--c': CAT_COLOR[cat] } as CSSProperties)
+
 export const CAT_ICON: Record<string, string> = {
     'Вік': '🎂',
     'Професія': '💼',
@@ -60,6 +75,8 @@ export type RoundResult = {
     survivors: string[]
     allRevealedCards?: RevealedCards
     allPlayers?: Record<string, Player>
+    // Гравці після цього раунду — скільки ще лишилось у грі
+    players?: Record<string, Player>
     voteCounts?: VoteCountEntry[]
     abilityEvents?: AbilityEvent[]
     // Нічия: далі гравці обирають, що робити (TieDecisionPanel)

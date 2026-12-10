@@ -85,6 +85,7 @@ export default function LobbyPage() {
     const [isPublic, setIsPublic] = useState(false) // видно в «Знайти гру»
     const [errorMsg, setErrorMsg] = useState('')
     const [inviteStatus, setInviteStatus] = useState('')
+    const [showQr, setShowQr] = useState(false)
     const [showRules, setShowRules] = useState(false)
     const [disconnected, setDisconnected] = useState(false)
 
@@ -296,21 +297,27 @@ export default function LobbyPage() {
                     </div>
                 </header>
 
+                {/* Код в один рядок із кнопками; QR — лише на натискання, щоб гравців було видно одразу */}
                 <section className="lobby-card lobby-code">
                     <div className="lobby-label">{t('Код кімнати')}</div>
-                    <div className="lobby-code-value">{roomCode || '…'}</div>
-                    {roomCode && (
-                        <>
+                    <div className="lobby-code-row">
+                        <div className="lobby-code-value">{roomCode || '…'}</div>
+                        {roomCode && (
+                            <div className="lobby-code-actions">
+                                <button className="btn sm" onClick={invite}>{t('🔗 Запросити')}</button>
+                                <button className="btn sm grey" onClick={() => setShowQr(v => !v)} aria-expanded={showQr}>{t('▦ QR')}</button>
+                            </div>
+                        )}
+                    </div>
+                    {roomCode && showQr && (
+                        <div className="lobby-qr-box">
                             <div className="lobby-qr">
                                 <QRCodeSVG value={inviteLink(roomCode)} size={148} marginSize={2} title={t('QR-код для входу в кімнату')} />
                             </div>
                             <div className="lobby-hint">{t('Друзі поруч? Нехай наведуть камеру телефона на код')}</div>
-                            <button className="btn sm" onClick={invite}>{t('🔗 Запросити друзів')}</button>
-                        </>
+                        </div>
                     )}
-                    <div className="lobby-hint" role="status">
-                        {inviteStatus || t('Надішли посилання в чат — друзі потраплять одразу в кімнату')}
-                    </div>
+                    {inviteStatus && <div className="lobby-hint" role="status">{inviteStatus}</div>}
                     {roomCode && isLanLink() && <div className="lobby-hint">{t('Гра запущена на цьому компʼютері: зайти можна лише з тієї самої мережі Wi-Fi')}</div>}
                     <div className={`lobby-badge${roomIsVip ? ' vip' : ''}`}>
                         {roomIsVip ? t('★ Преміум-кімната · до {n} гравців', { n: maxPlayers }) : t('Безкоштовна кімната · до {n} гравців', { n: maxPlayers })}

@@ -74,7 +74,7 @@ export default function JoinPage() {
                                 id="join-name"
                                 type="text"
                                 maxLength={MAX_NAME_LENGTH}
-                                placeholder={t('Введи своє імʼя')}
+                                placeholder={t('Наприклад, Оля')}
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                                 onKeyDown={(e) => { if (e.key === 'Enter') join() }}
@@ -90,11 +90,14 @@ export default function JoinPage() {
                                     maxLength={8}
                                     autoComplete="off"
                                     autoCapitalize="characters"
-                                    placeholder={t('Попроси код у того, хто створив кімнату')}
+                                    placeholder={t('Наприклад, K7Q2')}
+                                    aria-describedby="join-code-hint"
                                     value={typedCode}
                                     onChange={(e) => setTypedCode(e.target.value.toUpperCase())}
                                     onKeyDown={(e) => { if (e.key === 'Enter') join() }}
                                 />
+                                {/* Пояснення — під полем: у самому полі на телефоні довгий текст обрізався */}
+                                <div id="join-code-hint" className="field-hint">{t('Код дає той, хто створив кімнату')}</div>
                             </div>
                         )}
                         {errorMsg && <p role="alert" style={{ color: 'var(--red2)', fontSize: '12px', marginBottom: '8px' }}>{errorMsg}</p>}

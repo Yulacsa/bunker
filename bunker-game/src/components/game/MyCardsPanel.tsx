@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { CardCategory } from '../../types'
-import { CATEGORIES, CAT_ICON, CAT_LABEL, noBreak, useCardHint } from '../../game/data'
+import { CATEGORIES, CAT_ICON, CAT_LABEL, catStyle, noBreak, useCardHint } from '../../game/data'
 import type { CardValues } from '../../game/data'
 import CardHint, { HintButton } from './CardHint'
 import { useT } from '../../i18n'
@@ -35,11 +35,11 @@ function MyCard({ category, value, isOpen, canRevealMore, isBlockedReveal, onSel
             {/* Справжня кнопка: працює з клавіатури й екранним читачем */}
             <button
                 type="button"
-                className={`my-card-item ${isOpen ? 'open' : ''}`}
+                className={`my-card-item cat-colored ${isOpen ? 'open' : ''}`}
                 onClick={onSelect}
                 disabled={!canClick}
                 aria-label={`${t(CAT_LABEL[category])}: ${value ?? '?'}${isOpen ? ' ' + t('(відкрита)') : ''}`}
-                style={{ cursor: canClick ? 'pointer' : 'default', opacity: !canRevealMore && !isOpen ? 0.6 : 1 }}
+                style={{ ...catStyle(category), cursor: canClick ? 'pointer' : 'default', opacity: !canRevealMore && !isOpen ? 0.6 : 1 }}
             >
                 <div className="mci-cat">{CAT_ICON[category]} {t(CAT_LABEL[category])}</div>
                 <div className={`mci-val${value?.startsWith('★') ? ' legendary' : ''}`}>{noBreak(value) ?? '?'}</div>

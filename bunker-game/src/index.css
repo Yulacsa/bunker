@@ -82,6 +82,7 @@ body {
 
 .field { display: flex; flex-direction: column; margin-bottom: var(--gap-md); }
 .field label { font-size: clamp(12px, 2vw, 13px); color: var(--text2); margin-bottom: 4px; }
+.field-hint { font-family: var(--font-mono); font-size: 12px; color: var(--text3); margin-top: 6px; }
 .field input {
   background: var(--surface2);
   border: 1px solid var(--border2);
@@ -244,10 +245,16 @@ body {
 .lobby-code {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  text-align: center;
 }
+/* Код ліворуч, кнопки «Запросити» і «QR» праворуч — в один рядок */
+.lobby-code-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; flex-wrap: wrap; }
+.lobby-code-actions { display: flex; gap: 8px; }
+/* Код поруч із кнопками — трохи менший, щоб на телефоні все влізло в один рядок */
+.lobby-code-row .lobby-code-value { font-size: clamp(26px, 7.5vw, 44px); letter-spacing: 0.2em; }
+.lobby-code-actions .btn { white-space: nowrap; }
+.lobby-qr-box { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; text-align: center; }
 .lobby-label {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -260,7 +267,6 @@ body {
   font-size: clamp(34px, 9vw, 48px);
   font-weight: 600;
   letter-spacing: 0.3em;
-  padding-left: 0.3em; /* letter-spacing додає відступ справа — вирівнюємо по центру */
   color: var(--accent);
   line-height: 1.1;
 }
@@ -314,7 +320,7 @@ body {
 .players-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(clamp(110px, 18vw, 150px), 1fr));
-  gap: var(--gap-sm);
+  gap: clamp(10px, 2vw, 14px);
   width: 100%;
 }
 /* У лобі завжди рівні ряди: 4 в ряд (на телефоні — 2) */
@@ -407,7 +413,7 @@ body {
 .table-area {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 22vw, 220px), 1fr));
-  gap: clamp(8px, 2vw, 12px);
+  gap: clamp(12px, 2.5vw, 16px);
   margin-bottom: clamp(8px, 2vw, 12px);
   /* Усі картки гравців однакові: висота — за найбільшою, росте одночасно для всіх, коли хтось відкриває картки */
   grid-auto-rows: 1fr;
@@ -428,8 +434,12 @@ body {
 
 .pc-name {
   font-family: var(--font-mono);
-  color: var(--text2);
-  margin-bottom: 6px;
+  color: var(--text);
+  font-weight: bold;
+  /* Імʼя гравця — одразу видно, чия це картка */
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border2);
+  margin-bottom: 8px;
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -437,12 +447,14 @@ body {
   flex-wrap: wrap;
 }
 .pc-you { font-size: 12px; color: var(--accent); flex-shrink: 0; }
-.trait-list { display: flex; flex-direction: column; gap: 2px; }
+.trait-list { display: flex; flex-direction: column; gap: 7px; }
 /* Підпис категорії — над значенням: значенню вистачає ширини, слова не рвуться посередині */
-.trait { display: flex; flex-direction: column; gap: 1px; }
+.trait { display: flex; flex-direction: column; gap: 2px; }
 .trait-cat {
   font-family: var(--font-mono);
-  color: var(--text3);
+  color: var(--text2);
+  font-weight: bold;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   flex-shrink: 0;
 }
@@ -492,7 +504,7 @@ body {
   /* Такі самі колонки, як у карток гравців, і однакова висота всіх моїх карток */
   grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 22vw, 220px), 1fr));
   grid-auto-rows: 1fr;
-  gap: clamp(8px, 2vw, 12px);
+  gap: clamp(12px, 2.5vw, 16px);
   margin-bottom: clamp(8px, 2vw, 14px);
 }
 .my-card-item {
@@ -502,7 +514,7 @@ body {
   padding: clamp(10px, 2.5vw, 16px);
   cursor: pointer;
   transition: all 0.15s;
-  min-height: clamp(80px, 14vw, 110px);
+  min-height: clamp(92px, 15vw, 120px);
   -webkit-tap-highlight-color: transparent;
   /* Текст — зверху, а не посередині кнопки */
   display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; text-align: left;
@@ -513,7 +525,8 @@ body {
 
 .mci-cat {
   font-family: var(--font-mono);
-  color: var(--text3);
+  color: var(--accent);
+  font-weight: bold;
   text-transform: uppercase;
   letter-spacing: 0.1em;
   margin-bottom: 3px;
@@ -522,8 +535,11 @@ body {
   font-family: var(--font-mono);
   color: var(--text);
   line-height: 1.4;
+  /* Значення — посередині між назвою категорії і статусом унизу */
+  margin: auto 0;
+  padding: 6px 0;
 }
-.mci-status { margin-top: auto; padding-top: 4px; font-family: var(--font-mono); color: var(--text3); }
+.mci-status { padding-top: 4px; font-family: var(--font-mono); color: var(--text3); }
 .mci-status.open { color: var(--accent); }
 
 .voted-badge { font-family: var(--font-mono); font-size: clamp(11px, 2vw, 13px); color: var(--green); margin-bottom: 8px; }
@@ -559,12 +575,12 @@ body {
 .elim-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(clamp(110px, 18vw, 140px), 1fr));
-  gap: clamp(6px, 1.5vw, 10px);
+  gap: clamp(10px, 2vw, 14px);
   width: 100%;
   margin-bottom: clamp(14px, 3vw, 22px);
 }
 .elim-card { background: var(--surface2); border: 1px solid var(--red); border-radius: var(--radius); padding: clamp(8px, 2vw, 12px); }
-.ec-cat { font-family: var(--font-mono); font-size: clamp(11px, 1.5vw, 12px); color: var(--text3); text-transform: uppercase; margin-bottom: 4px; }
+.ec-cat { font-family: var(--font-mono); font-size: clamp(11px, 1.5vw, 12px); color: var(--text2); font-weight: bold; text-transform: uppercase; margin-bottom: 4px; }
 .ec-val { font-family: var(--font-mono); font-size: clamp(10px, 2vw, 13px); color: var(--text); line-height: 1.4; }
 .winner-title {
   font-family: var(--font-title);
@@ -581,10 +597,10 @@ body {
 
 /* Базові розміри тексту в картках (всі пристрої) */
 .trait-cat  { font-size: 12px; min-width: 60px; }
-.trait-val  { font-size: 14px; }
-.pc-name    { font-size: 13px; }
-.mci-cat    { font-size: 12px; }
-.mci-val    { font-size: 14px; }
+.trait-val  { font-size: 16px; }
+.pc-name    { font-size: 16px; }
+.mci-cat    { font-size: 13px; }
+.mci-val    { font-size: 16px; }
 .mci-status { font-size: 12px; }
 
 /* Сітки. Карток у гравця 8, тож у ряд їх 2 або 4 — без порожнього місця в кінці.
@@ -597,7 +613,8 @@ body {
   .card { padding: 16px; }
   .table-area, .my-cards, .elim-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .player-card, .my-card-item { padding: 10px; }
-  .trait-val, .mci-val { font-size: 13px; }
+  .trait-val { font-size: 15px; }
+  .mci-val { font-size: 15px; }
   /* Шапка — в один рядок: код кімнати під час гри вже не потрібен, підказки є в правилах */
   .bunker-info { gap: 10px; flex-wrap: nowrap; }
   .bi-room, .bi-room + .bi-divider, .bi-divider { display: none; }
@@ -616,7 +633,9 @@ body {
 }
 @media (min-width: 1200px) {
   .table-area { grid-template-columns: repeat(var(--cols-l, 5), minmax(0, 1fr)); }
-  .trait-val, .mci-val, .pc-name { font-size: 15px; }
+  .trait-val { font-size: 17px; }
+  .pc-name { font-size: 18px; }
+  .mci-val { font-size: 17px; }
 }
 
 /* Низький екран (телефон боком, невеликий ноутбук): логотип не займає пів екрана */
@@ -732,15 +751,20 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
   * { transition: none !important; }
 }
 
+/* ===== КОЛІР КАТЕГОРІЇ =====
+   Колір задає catStyle() з game/data.ts (змінна --c): смужка зліва й назва категорії цього кольору */
+.trait.cat-colored { border-left: 3px solid var(--c); padding-left: 7px; }
+.trait.cat-colored .trait-cat { color: var(--c); }
+.my-card-item.cat-colored { border-left: 4px solid var(--c); }
+.my-card-item.cat-colored .mci-cat { color: var(--c); }
+.elim-card.cat-colored { border-left: 4px solid var(--c); }
+.elim-card.cat-colored .ec-cat { color: var(--c); }
+
 /* ===== КАРТКИ: ІКОНКИ, ЗАКРИТІ ===== */
 .trait-closed { color: var(--text3); font-family: var(--font-mono); font-size: 12px; margin-top: 2px; }
-/* На телефоні категорія — лише іконкою, щоб значенню лишалось місце */
-/* Назву категорії приховуємо лише візуально — читач екрана її озвучує */
+/* На телефоні назва категорії лишається словом (гравці просили) — над значенням, трохи дрібніша */
 @media (max-width: 480px) {
-  .trait-cat-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .trait-cat { min-width: 24px !important; }
-  /* Лише іконка — тож можна в один рядок зі значенням */
-  .trait { flex-direction: row; gap: 4px; align-items: baseline; }
+  .trait-cat { font-size: 11px; letter-spacing: 0.03em; min-width: 0; }
   .trait-val { min-width: 0; }
 }
 
@@ -953,4 +977,87 @@ button.my-card-item:disabled:hover { border-color: var(--border); }
   input:not([type='button']):not([type='submit']):not([type='checkbox']):not([type='radio']):not([type='range']),
   textarea,
   select { font-size: 16px !important; }
+}
+
+/* ===== ШАПКА ГРИ: катастрофа, бункер, події ===== */
+.disaster-head {
+  background: linear-gradient(180deg, #2a1212, #151010);
+  border-bottom: 2px solid var(--red2);
+  padding: clamp(10px, 2.5vw, 16px) 16px;
+  text-align: center;
+}
+.disaster-head-label { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.2em; color: #e07070; }
+.disaster-head-title {
+  font-family: var(--font-title); font-size: clamp(22px, 6vw, 34px); color: #fff;
+  letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.1; margin: 4px 0;
+}
+.disaster-head-desc { font-family: var(--font-mono); font-size: clamp(13px, 2.2vw, 15px); color: var(--text2); line-height: 1.5; max-width: 760px; margin: 0 auto; }
+
+.bunker-panel { background: var(--surface); border-bottom: 1px solid var(--border); padding: 10px clamp(10px, 2.5vw, 16px); }
+.bunker-panel-title { font-family: var(--font-mono); font-size: 12px; font-weight: bold; letter-spacing: 0.1em; color: var(--accent); margin-bottom: 8px; }
+.bunker-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bunker-tile { background: var(--surface2); border: 1px solid var(--border2); border-radius: 4px; padding: 7px 9px; min-width: 0; }
+.bunker-tile.wide { grid-column: 1 / -1; }
+.bunker-tile-label { font-family: var(--font-mono); font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.05em; }
+.bunker-tile-value { font-family: var(--font-mono); font-size: clamp(13px, 2.2vw, 15px); color: var(--text); margin-top: 2px; overflow-wrap: anywhere; }
+.bunker-panel-hint { font-family: var(--font-mono); font-size: 12px; color: var(--text3); text-align: center; margin-top: 8px; }
+/* На широкому екрані бункер — в один ряд: площа, сидіти, запаси, що всередині, особливість */
+@media (min-width: 900px) {
+  .bunker-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr) minmax(0, 2fr); }
+  .bunker-tile.wide { grid-column: auto; }
+}
+
+.story-events { display: flex; flex-direction: column; gap: 6px; padding: 10px clamp(10px, 2.5vw, 16px); background: var(--surface); border-bottom: 1px solid var(--border); }
+.story-event { border-left: 4px solid var(--c, var(--border2)); background: var(--surface2); border-radius: 0 4px 4px 0; padding: 8px 10px; }
+.story-event.sign { --c: #e07070; }
+.story-event.threat { --c: var(--red2); background: rgba(231, 76, 60, 0.12); }
+.story-event.news { --c: #d9a55a; }
+.story-event-label { font-family: var(--font-mono); font-size: 11px; font-weight: bold; letter-spacing: 0.08em; color: var(--c); }
+.story-event-text { font-family: var(--font-mono); font-size: clamp(14px, 2.3vw, 15px); color: var(--text); margin-top: 2px; line-height: 1.4; }
+.story-event-hint { font-family: var(--font-mono); font-size: 12px; color: var(--text3); margin-top: 3px; }
+
+/* ===== ВИБУВАЄ: велике імʼя, картки в кольорах категорій ===== */
+.out-head {
+  width: 100%; text-align: center; padding: 18px 12px 14px; margin-bottom: 14px; border-radius: 6px;
+  background: radial-gradient(circle at 50% 0, #3a1515, transparent 75%);
+}
+.out-head-label { font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.3em; color: #e07070; }
+.out-head-name { font-family: var(--font-title); font-size: clamp(34px, 9vw, 52px); color: #fff; text-transform: uppercase; line-height: 1.1; margin: 4px 0; overflow-wrap: anywhere; }
+.out-head-sub { font-family: var(--font-mono); font-size: 13px; color: var(--text3); }
+.out-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+@media (min-width: 641px) { .out-cards { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; } }
+.out-cards .elim-card { background: var(--surface2); border: 1px solid var(--border2); border-left: 4px solid var(--c); text-align: left; }
+.out-cards .ec-val { font-size: clamp(14px, 2.2vw, 15px); }
+
+/* ===== ФІНАЛ: шкала шансів, ті, хто вижив, вирок ===== */
+.chance-meter { width: 100%; max-width: 340px; margin: 4px auto 18px; }
+.chance-meter-bar { display: flex; gap: 4px; }
+.chance-meter-bar i { flex: 1; height: 10px; border-radius: 3px; background: #333; }
+.chance-meter-bar i.on.low { background: #e05555; }
+.chance-meter-bar i.on.medium { background: #e0b84a; }
+.chance-meter-bar i.on.high { background: #6cc28a; }
+.chance-meter-labels { display: flex; justify-content: space-between; margin-top: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--text3); }
+.chance-meter-labels .current { color: var(--text); font-weight: bold; }
+
+.final-survivors { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; width: 100%; margin-bottom: 18px; text-align: left; }
+.final-survivor { background: var(--surface); border: 1px solid var(--accent); border-radius: 4px; padding: 10px 12px; }
+.final-survivor-name { font-family: var(--font-mono); font-size: 16px; font-weight: bold; color: var(--accent); margin-bottom: 4px; }
+.final-survivor-card { font-family: var(--font-mono); font-size: 13px; color: var(--text2); border-left: 3px solid var(--c); padding-left: 6px; margin-top: 3px; }
+
+.verdict-row { font-family: var(--font-mono); font-size: 14px; color: var(--text2); padding: 6px 0; border-top: 1px solid #2a2a2a; line-height: 1.6; }
+.verdict-pill { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border2); color: var(--text); }
+.verdict-pill.cat-colored { border-color: var(--c); color: var(--c); }
+
+/* Згортання шапки — лише на телефоні: лишається назва катастрофи, опис і бункер ховаються */
+.top-panel-toggle { display: none; }
+@media (max-width: 640px) {
+  .top-panel-toggle {
+    display: block; width: 100%; background: var(--surface); border: none; border-bottom: 1px solid var(--border);
+    color: var(--text2); font-family: var(--font-mono); font-size: 13px; padding: 8px; cursor: pointer;
+  }
+  .top-panel.collapsed .disaster-head { padding: 8px 12px; }
+  .top-panel.collapsed .disaster-head-label,
+  .top-panel.collapsed .disaster-head-desc,
+  .top-panel.collapsed .bunker-panel { display: none; }
+  .top-panel.collapsed .disaster-head-title { font-size: 20px; margin: 0; }
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { CATEGORIES, CAT_LABEL, noBreak } from '../../game/data'
-import type { AbilityEvent, RoundResult, VoteCountEntry } from '../../game/data'
+import { CATEGORIES, CAT_ICON, CAT_LABEL, catStyle, noBreak } from '../../game/data'
+import type { AbilityEvent, RoundResult, VerdictLine, VoteCountEntry } from '../../game/data'
 import CardHint from './CardHint'
 import { useT } from '../../i18n'
 
@@ -58,6 +58,33 @@ function AbilityEventsList({ items }: { items?: AbilityEvent[] }) {
     )
 }
 
+// Шкала шансів: три поділки — низькі, середні, високі
+function ChanceMeter({ chance }: { chance: keyof typeof CHANCE }) {
+    const t = useT()
+    const filled = chance === 'high' ? 3 : chance === 'medium' ? 2 : 1
+    return (
+        <div className="chance-meter" role="img" aria-label={t('Шанси впоратися: {chance}', { chance: t(CHANCE[chance].label) })}>
+            <div className="chance-meter-bar">
+                {[1, 2, 3].map(i => <i key={i} className={i <= filled ? `on ${chance}` : ''} />)}
+            </div>
+            <div className="chance-meter-labels">
+                {(['low', 'medium', 'high'] as const).map(c => (
+                    <span key={c} className={c === chance ? 'current' : ''}>{t(CHANCE[c].label)}</span>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+// Картка у вироку — у кольорі своєї категорії (картки бункера — без кольору)
+function VerdictPill({ line: l }: { line: VerdictLine }) {
+    return (
+        <span className={`verdict-pill${l.cat ? ' cat-colored' : ''}`} style={l.cat ? catStyle(l.cat) : undefined}>
+            {l.cat ? CAT_ICON[l.cat] + ' ' : ''}{l.what}
+        </span>
+    )
+}
+
 type Props = {
     result: RoundResult
     revoteAvailable: boolean
@@ -80,11 +107,23 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, ch
                     <>
                         <div className={`winner-title ${chance}`}>{t(FINAL[chance].title)}</div>
                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--text)', marginBottom: '14px', textAlign: 'center' }}>{t(FINAL[chance].text)}</div>
-                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '12px', textAlign: 'center' }}>{t('Вижили:')}</div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginBottom: '20px' }}>
-                            {result.survivors.map(name => (
-                                <div key={name} style={{ background: 'var(--surface)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '8px 16px', fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--accent)' }}>{name}</div>
-                            ))}
+                        {result.threatVerdict && <ChanceMeter chance={result.threatVerdict.chance} />}
+                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '8px', textAlign: 'center' }}>{t('Вижили:')}</div>
+                        <div className="final-survivors">
+                            {result.survivors.map(name => {
+                                // Під іменем — професія й здоровʼя: одразу видно, хто ця людина
+                                const player = Object.values(result.allPlayers ?? {}).find(p => p.name === name)
+                                const cards = player ? result.allRevealedCards?.[player.id] : undefined
+                                const shown = (['Професія', 'Здоровя'] as const).filter(cat => cards?.[cat])
+                                return (
+                                    <div key={name} className="final-survivor">
+                                        <div className="final-survivor-name">🏆 {name}</div>
+                                        {shown.map(cat => (
+                                            <div key={cat} className="final-survivor-card" style={catStyle(cat)}>{CAT_ICON[cat]} {noBreak(cards?.[cat])}</div>
+                                        ))}
+                                    </div>
+                                )
+                            })}
                         </div>
                         {result.threat && (
                             <div style={{ width: '100%', border: '1px solid var(--red2)', borderRadius: '4px', padding: '12px 14px', marginBottom: '16px', background: 'rgba(0,0,0,0.25)' }}>
@@ -92,16 +131,12 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, ch
                                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '14px', color: 'var(--text)', marginBottom: '8px' }}>{result.threat}</div>
                                 {result.threatVerdict ? (
                                     <>
-                                        <div style={{ ...line, color: CHANCE[result.threatVerdict.chance].color, marginBottom: '6px' }}>
-                                            {t('Шанси впоратися: {chance}', { chance: t(CHANCE[result.threatVerdict.chance].label) })}
-                                        </div>
                                         {result.threatVerdict.matches.length > 0 ? (
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '6px' }}>
                                                 <div style={{ ...line, color: 'var(--text3)' }}>{t('Хто і що допоможе:')}</div>
                                                 {result.threatVerdict.matches.map((m, i) => (
-                                                    <div key={i} style={line}>
-                                                        <span style={{ color: 'var(--accent)' }}>✓ {m.who}</span>
-                                                        <span style={{ color: 'var(--text3)' }}> — {m.cat ? `${t(CAT_LABEL[m.cat]).toLowerCase()}: ` : ''}</span>{m.what}
+                                                    <div key={i} className="verdict-row">
+                                                        <span style={{ color: 'var(--accent)' }}>✓ {m.who}</span> {t('допоможе')} <VerdictPill line={m} />
                                                     </div>
                                                 ))}
                                             </div>
@@ -114,9 +149,8 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, ch
                                         {result.threatVerdict.troubles && result.threatVerdict.troubles.length > 0 && (
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '6px' }}>
                                                 {result.threatVerdict.troubles.map((m, i) => (
-                                                    <div key={i} style={line}>
-                                                        <span style={{ color: 'var(--red2)' }}>✗ {m.who}</span>
-                                                        <span style={{ color: 'var(--text3)' }}> {t('заважатиме:')} </span>{m.what}
+                                                    <div key={i} className="verdict-row">
+                                                        <span style={{ color: 'var(--red2)' }}>✗ {m.who}</span> {t('заважатиме')} <VerdictPill line={m} />
                                                     </div>
                                                 ))}
                                             </div>
@@ -198,8 +232,8 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, ch
                                     </div>
                                     <div className="elim-cards" style={{ marginBottom: 0 }}>
                                         {CATEGORIES.map(cat => (
-                                            <div key={cat} className="elim-card" style={{ borderColor: player.alive ? 'var(--accent)' : 'var(--border)' }}>
-                                                <div className="ec-cat">{t(CAT_LABEL[cat])}</div>
+                                            <div key={cat} className="elim-card cat-colored" style={{ ...catStyle(cat), borderColor: player.alive ? 'var(--accent)' : 'var(--border)', borderLeftColor: 'var(--c)' }}>
+                                                <div className="ec-cat">{CAT_ICON[cat]} {t(CAT_LABEL[cat])}</div>
                                                 <div className="ec-val">{noBreak(result.allRevealedCards?.[player.id]?.[cat]) ?? '—'}<CardHint value={result.allRevealedCards?.[player.id]?.[cat]} /></div>
                                             </div>
                                         ))}
@@ -244,13 +278,23 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, ch
                     </>
                 ) : (
                     <>
-                        <h2>{t('ВИБУВАЄ')}</h2>
-                        <div className="elim-name">{result.eliminatedName}</div>
+                        <div className="out-head">
+                            <div className="out-head-label">{t('ВИБУВАЄ')}</div>
+                            <div className="out-head-name">{result.eliminatedName}</div>
+                            {result.players && (
+                                <div className="out-head-sub">
+                                    {t('У грі лишається {alive} з {total}', {
+                                        alive: Object.values(result.players).filter(p => p.alive).length,
+                                        total: Object.keys(result.players).length,
+                                    })}
+                                </div>
+                            )}
+                        </div>
                         {result.eliminatedCards ? (
-                            <div className="elim-cards">
+                            <div className="elim-cards out-cards">
                                 {CATEGORIES.map(cat => (
-                                    <div key={cat} className="elim-card">
-                                        <div className="ec-cat">{t(CAT_LABEL[cat])}</div>
+                                    <div key={cat} className="elim-card cat-colored" style={catStyle(cat)}>
+                                        <div className="ec-cat">{CAT_ICON[cat]} {t(CAT_LABEL[cat])}</div>
                                         <div className="ec-val">{noBreak(result.eliminatedCards?.[cat]) ?? '—'}<CardHint value={result.eliminatedCards?.[cat]} /></div>
                                     </div>
                                 ))}
