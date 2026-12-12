@@ -3,28 +3,23 @@ import { getSession, renewGuest } from './session'
 import { useGameStore } from '../store/gameStore'
 import { API_URL, randomId } from './server'
 
-const TAB_KEY = 'bunker-tab-id'            // sessionStorage: id саме цієї вкладки
-const LAST_TAB_KEY = 'bunker-last-tab-id'  // localStorage: id останньої вкладки гри
+const TAB_KEY = 'bunker-tab-id'
+const LAST_TAB_KEY = 'bunker-last-tab-id'
 
 function saveTabId(id: string) {
-    try { sessionStorage.setItem(TAB_KEY, id) } catch { /* приватний режим — живемо без збереження */ }
-    try { localStorage.setItem(LAST_TAB_KEY, id) } catch { /* так само */ }
+    try { sessionStorage.setItem(TAB_KEY, id) } catch { }
+    try { localStorage.setItem(LAST_TAB_KEY, id) } catch { }
 }
 
-// id вкладки: переживає оновлення сторінки (sessionStorage), тож сервер
-// впізнає гравця після перезавантаження і повертає його карти.
-// Телефон іноді повністю вивантажує вкладку у фоні, і sessionStorage зникає —
-// тоді беремо id останньої вкладки з localStorage і повертаємося на своє місце в грі.
-// Якщо ця вкладка ще жива — перевірка через BroadcastChannel нижче видасть новий id
 function readTabId(): string {
     try {
         const saved = sessionStorage.getItem(TAB_KEY)
         if (saved) return saved
-    } catch { /* немає доступу до sessionStorage */ }
+    } catch { }
     try {
         const last = localStorage.getItem(LAST_TAB_KEY)
         if (last) { saveTabId(last); return last }
-    } catch { /* немає доступу до localStorage */ }
+    } catch { }
     const id = randomId()
     saveTabId(id)
     return id
@@ -32,8 +27,6 @@ function readTabId(): string {
 
 let tabId = readTabId()
 
-// "Дублювати вкладку" копіює sessionStorage — тоді дві вкладки мали б один id.
-// При старті питаємо інші вкладки: якщо цей id уже зайнятий живою вкладкою — беремо новий
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('bunker-tabs') : null
 const myNonce = randomId()
 
@@ -62,8 +55,7 @@ const tabIdReady: Promise<string> = new Promise((resolve) => {
 })
 
 const socket = io(API_URL, {
-    autoConnect: false,  // підключаємось вручну коли треба
-    // Сервер пускає акаунти й гостей — передаємо свіжий токен при кожному підключенні
+    autoConnect: false,
     auth: (cb) => {
         Promise.all([getSession(), tabIdReady]).then(([session, id]) => {
             cb({ token: session?.token ?? '', tabId: id, lang: useGameStore.getState().lang })
@@ -71,15 +63,11 @@ const socket = io(API_URL, {
     },
 })
 
-// Телефон "заморожує" вкладку, коли екран заблоковано або гравець перейшов у Discord.
-// Після повернення сокет може вважати себе підключеним, хоча звʼязок уже мертвий.
-// Тож коли вкладка знову видима — перевіряємо звʼязок і за потреби перепідключаємось
-// (сторінки самі просять свіжий стан гри на подію 'connect')
 const PING_TIMEOUT_MS = 4000
 
 function checkConnection() {
     if (document.visibilityState !== 'visible') return
-    if (!socket.active) return // ще не підключались (сторінка входу / головна)
+    if (!socket.active) return
     if (!socket.connected) {
         socket.connect()
         return
@@ -92,13 +80,10 @@ function checkConnection() {
     })
 }
 
-// Сервер відхилив підключення (збій перевірки входу, забагато вкладок) — тоді socket.io сам більше не пробує.
-// Пробуємо ще раз за кілька секунд, інакше гравець «перепідключався» б, поки не оновить сторінку
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 socket.on('connect_error', (err) => {
-    if (socket.active) return // звичайний розрив — бібліотека перепідключиться сама
-    // Токен гостя застарів — до повторної спроби беремо новий
-    if (err.message === 'unauthorized') renewGuest().catch(() => { /* спробуємо при наступному підключенні */ })
+    if (socket.active) return
+    if (err.message === 'unauthorized') renewGuest().catch(() => { })
     clearTimeout(retryTimer)
     retryTimer = setTimeout(() => {
         if (!socket.connected && document.visibilityState === 'visible') socket.connect()
@@ -109,7 +94,6 @@ document.addEventListener('visibilitychange', checkConnection)
 window.addEventListener('pageshow', checkConnection)
 window.addEventListener('online', checkConnection)
 
-// Сервер повідомляє наш стабільний id гравця і VIP-статус
 socket.on('WHOAMI', ({ playerId, isVip }: { playerId: string; isVip: boolean }) => {
     const store = useGameStore.getState()
     store.setMyId(playerId)

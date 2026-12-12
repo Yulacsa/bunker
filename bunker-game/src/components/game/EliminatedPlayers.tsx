@@ -6,8 +6,6 @@ import { useT } from '../../i18n'
 
 type Props = { players: Player[]; revealedCards: RevealedCards; myId: string }
 
-// Хто вже поза грою — окремо від столу: у них відкрито всі 8 карток,
-// і в спільній сітці картки живих розтягувались би до такої ж висоти
 export default function EliminatedPlayers({ players, revealedCards, myId }: Props) {
     const t = useT()
     if (players.length === 0) return null

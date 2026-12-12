@@ -1,18 +1,14 @@
-// Спільне для автотестів: запускає справжній сервер гри, але з підробленими Supabase і Stripe,
-// і дає зручні функції для керування гравцями-сокетами
 const path = require('path')
 const os = require('os')
 const Module = require('module')
 const { io } = require('socket.io-client')
 
-// Токен "tN" → тестовий користувач pN. tVip — власник (довічний преміум)
 function fakeUser(token) {
     if (token === 'tVip') return { id: 'u-vip', email: 'vip@test.local' }
     const m = /^t(\d+)$/.exec(token || '')
     return m ? { id: `p${m[1]}`, email: `p${m[1]}@test.local` } : null
 }
 
-// Що сервер записав у підроблену базу (upsert / update)
 const dbWrites = []
 
 function installStubs() {
@@ -22,7 +18,6 @@ function installStubs() {
             return {
                 createClient: () => ({
                     auth: {
-                        // Пошук акаунта за id (webhook оплати): pN → pN@test.local
                         admin: {
                             getUserById: async (id) => {
                                 const m = /^p(\d+)$/.exec(id || '')
@@ -34,11 +29,9 @@ function installStubs() {
                             return user ? { data: { user }, error: null } : { data: {}, error: new Error('bad token') }
                         },
                     },
-                    // Будь-який запит до бази: порожня відповідь (нікого з преміумом, крім OWNER_EMAILS)
                     from: () => {
                         const q = {
                             select: () => q, eq: (col, val) => { q.filters.push([col, val]); return q }, is: () => q, limit: () => q,
-                            // Записи в базу видно тестам через dbWrites
                             update: (row) => { dbWrites.push({ op: 'update', row, filters: q.filters }); return q },
                             upsert: (row) => { dbWrites.push({ op: 'upsert', row }); return q },
                             filters: [],
@@ -61,7 +54,6 @@ function installStubs() {
     }
 }
 
-// Запускає сервер у цьому ж процесі на випадковому порту
 async function startServer({ port = 0, roomsFile } = {}) {
     Object.assign(process.env, {
         SUPABASE_URL: 'https://stub.supabase.co',
@@ -72,7 +64,7 @@ async function startServer({ port = 0, roomsFile } = {}) {
         OWNER_EMAILS: 'vip@test.local',
         FRONTEND_URL: 'http://localhost:5173',
         PORT: String(port),
-        TELEGRAM_BOT_TOKEN: '', // справжній бот із .env у тестах не запускаємо
+        TELEGRAM_BOT_TOKEN: '',
         ROOMS_FILE: roomsFile || path.join(os.tmpdir(), `bunker-test-rooms-${process.pid}.json`),
     })
     installStubs()
@@ -81,8 +73,6 @@ async function startServer({ port = 0, roomsFile } = {}) {
     return { rooms, server, io: ioServer, url: `http://localhost:${server.address().port}` }
 }
 
-// Акуратно закриває клієнтів і сервер — інакше Node на Windows падає на виході
-// через незакриті зʼєднання
 async function stopServer(ioServer) {
     closeAll()
     await wait(100)
@@ -92,7 +82,6 @@ async function stopServer(ioServer) {
 
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
-// Чекає подію (або null через ms)
 function once(socket, event, ms = 1500) {
     return new Promise((resolve) => {
         const timer = setTimeout(() => resolve(null), ms)
@@ -102,7 +91,6 @@ function once(socket, event, ms = 1500) {
 
 const openSockets = []
 
-// Підключає гравця. Повертає сокет із полем playerId або { err }
 function connect(url, token, tabId = `tab-${token}-default`, extraAuth = {}) {
     return new Promise((resolve) => {
         const s = io(url, { auth: { token, tabId, ...extraAuth }, transports: ['websocket'], forceNew: true, reconnection: false })
@@ -124,7 +112,6 @@ async function createRoom(host, name = 'Host') {
     return (await created)?.roomCode
 }
 
-// Гра на 4 гравці з окремими акаунтами tBase..tBase+3
 async function makeGame(url, base, startOptions = {}) {
     const ps = []
     for (let i = 0; i < 4; i++) ps.push(await connect(url, `t${base + i}`, `game-tab-${base}-${i}`))
@@ -138,7 +125,6 @@ async function makeGame(url, base, startOptions = {}) {
     return { ps, code }
 }
 
-// Новий раунд: кожен відкриває карту (без цього «Готовий» не приймається), потім «Готовий»
 async function readyUp(ps, code, category = 'Вік') {
     for (const s of ps) s.emit('REVEAL_CARD', { roomCode: code, category })
     await wait(100)
@@ -151,7 +137,6 @@ async function castVotes(code, pairs) {
     await wait(200)
 }
 
-// Кожен голосує за наступного по колу — гарантована нічия
 const cycle = (ps) => ps.map((s, i) => [s, ps[(i + 1) % ps.length]])
 
 module.exports = { dbWrites, startServer, stopServer, connect, closeAll, once, wait, createRoom, makeGame, readyUp, castVotes, cycle }

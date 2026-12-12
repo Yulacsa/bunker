@@ -1,10 +1,3 @@
-// Тематичні набори карток. Хост обирає набір у лобі — і гра стає «про це»:
-// катастрофа з набору, тематичні картки трапляються вчетверо частіше (звичайні теж лишаються),
-// особливість бункера й загроза — часто з набору.
-// Правила ті самі, що в cards.js: теги + / 0 / - / !, гендерно-нейтрально, без суржику, без копій чужих ігор.
-// Назви в helps/hurts загроз — точні назви карток (тематичних або звичайних) чи приміщень бункера.
-// Англійський переклад — у i18n/en-content.json (test/i18n.test.js перевіряє, що нічого не забуто)
-
 const PACKS = {
     zombie: {
         name: 'Зомбі',
@@ -179,12 +172,10 @@ const PACKS = {
 const PACK_IDS = Object.keys(PACKS)
 const cleanPack = (id) => (PACKS[id] ? id : null)
 
-// Усі тематичні картки: { cat: { tag: [...] } } по всіх наборах (для тегів і перевірок)
 function packCards(id) {
     return PACKS[id]?.cards || {}
 }
 
-// Опис катастрофи з набору
 const PACK_DISASTER_DESCRIPTIONS = Object.assign({}, ...Object.values(PACKS).map(p => p.disasters))
 
 module.exports = { PACKS, PACK_IDS, cleanPack, packCards, PACK_DISASTER_DESCRIPTIONS }

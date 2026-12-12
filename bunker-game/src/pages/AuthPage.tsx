@@ -11,12 +11,10 @@ import Logo from '../components/Logo'
 import { useT, tNow, useDocumentLang } from '../i18n'
 import { SUPPORT_URL } from '../lib/links'
 
-
 function isValidEmail(email: string) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 }
 
-// Часті помилки в доменах пошти → правильний домен
 const DOMAIN_TYPOS: Record<string, string> = {
     'gmal.com': 'gmail.com', 'gmial.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gamil.com': 'gmail.com',
     'gnail.com': 'gmail.com', 'gmail.co': 'gmail.com', 'gmail.con': 'gmail.com', 'gmail.cm': 'gmail.com',
@@ -34,7 +32,6 @@ function suggestEmailFix(email: string): string | null {
     return fixed ? `${name}@${fixed}` : null
 }
 
-// Зрозуміле пояснення, чому Supabase не надіслав лист (замість одного "перевір зʼєднання" на все)
 function describeEmailError(error: AuthError): string {
     console.error('Supabase auth error:', error.code, error.status, error.message)
     if (error.status === 429 || error.code === 'over_email_send_rate_limit') {
@@ -59,7 +56,6 @@ export default function AuthPage() {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const navigate = useNavigate()
-    // Куди повернутись після входу (напр. /join/КОД із посилання-запрошення)
     const [searchParams] = useSearchParams()
     const [activeTab, setActiveTab] = useState(searchParams.get('tab') === 'register' ? 'register' : 'login')
     const afterLogin = safeNextPath(searchParams.get('next')) ?? '/home'
@@ -69,8 +65,6 @@ export default function AuthPage() {
     useDocumentLang()
 
     useEffect(() => {
-        // Якщо Supabase повернув із листа скидання пароля сюди (а не на /reset-password) —
-        // все одно ведемо на сторінку нового пароля, а не одразу в гру
         const { data: sub } = supabase.auth.onAuthStateChange((event) => {
             if (event === 'PASSWORD_RECOVERY') navigate('/reset-password')
         })
@@ -83,10 +77,8 @@ export default function AuthPage() {
         return () => sub.subscription.unsubscribe()
     }, [navigate, afterLogin])
 
-    // Гість відкрив сторінку входу: рвемо зʼєднання, щоб далі сервер бачив уже акаунт
     useEffect(() => { socket.disconnect() }, [])
 
-    // Поле email (однакове для входу, реєстрації і скидання пароля) з підказкою про одруківку в домені
     const emailSuggestion = suggestEmailFix(email)
     const emailField = (
         <div className="field">
@@ -129,11 +121,8 @@ export default function AuthPage() {
             return
         }
 
-        // Не кажемо, чи існує акаунт з таким email — щоб не можна було перебирати чужі адреси
         setInfoMsg(t('Якщо акаунт з таким email існує, ми надіслали лист із посиланням для зміни пароля. Перевір також «Спам».'))
     }
-
-
 
     async function handleLogin() {
         setErrorMsg('')
@@ -153,7 +142,6 @@ export default function AuthPage() {
             email: email.trim().toLowerCase(),
             password
         })
-
 
         if (error) {
             if (error.code === 'invalid_credentials' || error.message.includes('Invalid login')) {
@@ -180,7 +168,6 @@ export default function AuthPage() {
             return
         }
 
-
         if (!isValidEmail(email)) {
             setErrorMsg(t('Введи коректний email'))
             return
@@ -197,14 +184,12 @@ export default function AuthPage() {
             } else if (error.code === 'weak_password' || error.message.includes('password')) {
                 setErrorMsg(t('Пароль мінімум 6 символів'))
             } else {
-                // Реєстрація теж надсилає лист — ті самі причини помилок, що й при скиданні пароля
                 setErrorMsg(describeEmailError(error))
             }
 
             return
         }
 
-        // Увімкнене підтвердження email — сесії ще немає, тож на /home не пускаємо
         if (!data.session) {
             setInfoMsg(t('Ми надіслали лист на твою пошту — підтвердь email і увійди'))
             setActiveTab('login')
@@ -213,9 +198,6 @@ export default function AuthPage() {
 
         navigate(afterLogin)
     }
-
-
-
 
     return (
         <div className="screen" style={{ position: 'relative', overflow: 'hidden' }}>
@@ -336,12 +318,9 @@ export default function AuthPage() {
 
                 </div>
 
-
-
             </div>
 
         </div>
     )
-
 
 }

@@ -9,22 +9,16 @@ type Props = {
     player: Player
     isMe: boolean
     revealed: CardValues
-    // Підглянуте здібністю: для інших закрите, бачу лише я
     peeked: CardValues
-    // Голосування: чи можна обрати цього гравця, чи він поза звуженим списком
     voteMode: 'target' | 'excluded' | 'none'
-    // Обраний мною (ще не підтверджено) або мій підтверджений голос
     choice: 'selected' | 'voted' | null
     isReady: boolean
-    // Гра чекає на цього гравця: ще не відкрив картку або не проголосував
     isWaiting: boolean
     justRevealedCategory: CardCategory | null
     onSelect: () => void
-    // Додаткові елементи під іменем (мої позначки)
     extra?: ReactNode
 }
 
-// Картка гравця за столом: відкриті картки, стан (готовий / офлайн / мій вибір)
 export default function PlayerCard({ player, isMe, revealed, peeked, voteMode, choice, isReady, isWaiting, justRevealedCategory, onSelect, extra }: Props) {
     const clickable = voteMode === 'target'
     const t = useT()
@@ -40,7 +34,6 @@ export default function PlayerCard({ player, isMe, revealed, peeked, voteMode, c
         choice ? 'vote-selected' : '',
     ].join(' ')
 
-    // З клавіатури: Tab до картки, Enter або пробіл — обрати
     const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
         if (clickable && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault()
@@ -66,7 +59,6 @@ export default function PlayerCard({ player, isMe, revealed, peeked, voteMode, c
                 </span>
             </div>
 
-            {/* Стан гравця — не лише кольором, а й текстом. Рядок є завжди, щоб картки не стрибали в розмірі */}
             {player.alive && (
                 <div className="pc-badges">
                     {isReady && <span className="pc-badge ready">{t('✓ готовий')}</span>}
@@ -79,7 +71,6 @@ export default function PlayerCard({ player, isMe, revealed, peeked, voteMode, c
 
             {extra}
 
-            {/* Лише відкриті картки — закриті згортаємо в один рядок, щоб 7 категорій влізли на телефон */}
             <div className="trait-list">
                 {CATEGORIES.filter(cat => revealed[cat]).map(cat => {
                     const value = revealed[cat]

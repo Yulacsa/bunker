@@ -9,9 +9,6 @@ import { useT, useDocumentLang } from '../i18n'
 
 const MAX_NAME_LENGTH = 20
 
-// Вхід у готову кімнату, реєстрація не потрібна:
-//   /join/КОД — посилання-запрошення, друг вводить лише імʼя
-//   /join     — гравець вводить імʼя і код кімнати
 export default function JoinPage() {
     const navigate = useNavigate()
     const { code: linkCode } = useParams()
@@ -19,7 +16,7 @@ export default function JoinPage() {
     const roomCode = (linkCode ?? typedCode).trim().toUpperCase()
     const isValidCode = /^[A-Z0-9]{3,8}$/.test(roomCode)
     const [name, setName] = useState('')
-    const [signedIn, setSignedIn] = useState(true) // без акаунта показуємо ще й посилання на вхід
+    const [signedIn, setSignedIn] = useState(true)
     const [joining, setJoining] = useState(false)
     const [errorMsg, setErrorMsg] = useState('')
     const t = useT()
@@ -29,7 +26,6 @@ export default function JoinPage() {
         getSession().then(session => setSignedIn(!!session && !session.isGuest))
     }, [])
 
-    // Реєстрація не потрібна: хто без акаунта — заходить гостем
     async function join() {
         const cleanName = name.trim()
         if (!cleanName || !roomCode || joining) return
@@ -50,7 +46,6 @@ export default function JoinPage() {
         store.setPlayerName(cleanName)
         store.setRoomCode(roomCode)
         store.setIsHost(false)
-        // Чи існує кімната, перевіряє сервер у лобі (JOIN_ERROR)
         navigate('/lobby')
     }
 
@@ -96,7 +91,6 @@ export default function JoinPage() {
                                     onChange={(e) => setTypedCode(e.target.value.toUpperCase())}
                                     onKeyDown={(e) => { if (e.key === 'Enter') join() }}
                                 />
-                                {/* Пояснення — під полем: у самому полі на телефоні довгий текст обрізався */}
                                 <div id="join-code-hint" className="field-hint">{t('Код дає той, хто створив кімнату')}</div>
                             </div>
                         )}
@@ -119,7 +113,7 @@ export default function JoinPage() {
                 )}
                 <button
                     type="button"
-                    onClick={() => navigate('/')} // з акаунтом сторінка входу сама веде на головну
+                    onClick={() => navigate('/')}
                     style={{ display: 'block', margin: '14px auto 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
                 >
                     {t('На головну')}

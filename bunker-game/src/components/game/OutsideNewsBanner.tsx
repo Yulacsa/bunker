@@ -1,6 +1,5 @@
 import { useT } from '../../i18n'
 
-// Звістки ззовні: чи там справді хтось є — гравці дізнаються лише в кінці гри
 export default function OutsideNewsBanner({ news }: { news: string[] }) {
     const t = useT()
     return (

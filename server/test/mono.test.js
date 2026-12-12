@@ -1,11 +1,8 @@
-// Оплата через Plata by mono: рахунок, перевірка підпису webhook, преміум і повернення.
-// API monobank підробляємо (fetch), а підпис — справжній ECDSA, як у monobank
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const crypto = require('crypto')
 const { dbWrites, startServer, stopServer } = require('./helpers')
 
-// Ключі «monobank»: публічний віддаємо через /api/merchant/pubkey, приватним підписуємо webhook
 const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
 const pubPem = publicKey.export({ type: 'spki', format: 'pem' })
 const sign = (body) => crypto.sign('SHA256', Buffer.from(body), privateKey).toString('base64')

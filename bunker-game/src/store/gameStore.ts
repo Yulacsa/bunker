@@ -2,14 +2,12 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Bunker, Player } from '../types'
 
-// Як писати картки про гравця: він / вона / нейтрально (з дужками «(-ла)»)
 export type Gender = 'm' | 'f' | 'n'
-// Мова інтерфейсу. Перший раз — за мовою браузера (українська для uk/ru, інакше англійська)
 export type Lang = 'uk' | 'en'
 const detectLang = (): Lang => (/^(uk|ru)/i.test(typeof navigator !== 'undefined' ? navigator.language || '' : '') ? 'uk' : 'en')
 
 type GameStore = {
-    myId: string        // стабільний id гравця від сервера (WHOAMI), не socket.id
+    myId: string
     roomCode: string
     playerName: string
     gender: Gender
@@ -19,7 +17,7 @@ type GameStore = {
     players: Record<string, Player>
     disaster: string
     bunker: Bunker | null
-    notice: string      // чому кімната закрилась — показуємо на головній
+    notice: string
 
     setMyId: (id: string) => void
     setNotice: (notice: string) => void
@@ -63,7 +61,6 @@ export const useGameStore = create<GameStore>()(
         }),
         {
             name: 'bunker-game-store',
-            // Зберігаємо тільки roomCode, імʼя, рід і мову — щоб не вилетіти при оновленні сторінки
             partialize: (state) => ({
                 roomCode: state.roomCode,
                 playerName: state.playerName,

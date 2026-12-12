@@ -9,7 +9,6 @@ type Props = {
     placeholder?: string
 }
 
-// Поле пароля з кнопкою-оком: можна подивитися, що ввела, і перевірити, чи без помилок
 export default function PasswordInput({ value, onChange, autoComplete = 'current-password', placeholder = '••••••••' }: Props) {
     const [visible, setVisible] = useState(false)
     const t = useT()

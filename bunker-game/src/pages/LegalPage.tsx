@@ -12,7 +12,6 @@ import { useGameStore } from '../store/gameStore'
 
 const IDS = Object.keys(LEGAL_TITLES) as LegalDocId[]
 
-// Оферта, конфіденційність, повернення, контакти — відкриваються без входу в акаунт
 export default function LegalPage() {
     const { doc = 'offer' } = useParams()
     const navigate = useNavigate()
@@ -59,4 +58,3 @@ export default function LegalPage() {
         </div>
     )
 }
-

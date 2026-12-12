@@ -1,4 +1,3 @@
-// Лобі, старт гри, повернення після розриву, кінець гри
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { startServer, stopServer, connect, closeAll, once, wait, createRoom } = require('./helpers')
@@ -76,7 +75,6 @@ test('старт: картка бункера, без здібностей у б
     assert.ok(!cards.some(c => ADULT.includes(c)), 'режим 18+ вимкнено')
     assert.ok(states.every(st => /^\d+ (рік|роки|років)$/.test(st.myCards['Вік']) && parseInt(st.myCards['Вік']) >= 18))
 
-    // Розрив і повернення з тим самим акаунтом і вкладкою
     const oldId = ps[1].playerId
     ps[1].disconnect()
     await wait(150)
@@ -106,7 +104,6 @@ test('кінець гри: хроніка з 1-го раунду, загроза
     ps[1].emit('SURRENDER', { roomCode: code }); await wait(100)
     ps[2].emit('SURRENDER', { roomCode: code }); await wait(100)
     assert.equal(last?.gameOver, true)
-    // Здача не закінчує раунд — обидва здались у 1-му раунді
     assert.deepEqual(last.roundLog.map(r => r.round), [1, 1])
     assert.ok(last.threat)
 

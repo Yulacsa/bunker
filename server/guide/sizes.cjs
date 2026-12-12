@@ -1,5 +1,3 @@
-// Перевірка вигляду на різних екранах: одна партія, кожен екран — у 6 розмірах. Запуск: node server/guide/sizes.cjs <тека>
-// Також пише, де щось вилазить за ширину екрана
 const fs = require('fs'), path = require('path')
 const { startStage } = require('./stage.cjs')
 const OUT = process.argv[2] || path.join(require('os').tmpdir(), 'bunker-sizes')
@@ -44,7 +42,6 @@ async function main() {
         await cmd('Page.reload')
         await until(`document.querySelectorAll('.player-slot.filled').length === ${NAMES.length}`)
         await wait(500)
-        // Публічна кімната — щоб перевірити й чат
         await click(`[...document.querySelectorAll('.lobby-settings button')].find(b => b.textContent.includes('🌍'))`)
         bots[0].emit('CHAT_SEND', { roomCode: code, text: 'Привіт! Хто перший розповідає про себе?' })
         bots[4].emit('CHAT_SEND', { roomCode: code, text: 'Я інженер, полагоджу генератор. А хто вміє лікувати, бо без лікаря ми довго не протягнемо?' })
@@ -62,7 +59,6 @@ async function main() {
         const cats = ['Хобі', 'Багаж', 'Вік', 'Знання', 'Здоровя', 'Факт', 'Фобія']
         const alive = () => bots.filter(b => room.players[b.playerId]?.alive)
         for (let r = 0; r < 12 && !(await run(`!!${q('.winner-title')}`)); r++) {
-            // «Перевибори» виключеного: чекаємо його рішення (до 30 с)
             while (room.pendingEliminatedId || room.pendingRedirectData) await wait(300)
             await run(`document.querySelector('.overlay.show .btn')?.click()`); await wait(400)
             await run(`document.querySelectorAll('.my-card-item:not([disabled])')[0]?.click()`); await wait(300)
@@ -91,7 +87,6 @@ async function main() {
         await wait(800)
         await shots('final', 'null', q('.overlay.show'))
         console.log(JSON.stringify(room.finalResult?.threatVerdict))
-        // Творець виходить — решта опиняється на головній із поясненням
         const creator = await connect(url, 't720', 'size-tab-c')
         const made = new Promise(done => creator.once('ROOM_CREATED', done))
         creator.emit('CREATE_ROOM', { playerName: 'Марко' })

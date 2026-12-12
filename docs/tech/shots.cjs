@@ -1,4 +1,3 @@
-// Скріни для технічного опису (PDF): справжня партія на окремому сервері. Запуск: node docs/tech/shots.cjs
 const fs = require('fs'), path = require('path')
 const { startStage } = require('../../server/guide/stage.cjs')
 const NAMES = ['Оля', 'Максим', 'Іра', 'Тарас', 'Соня', 'Денис']
@@ -25,7 +24,6 @@ async function main() {
         await click(byText('.auth-tab', 'Вхід'))
         await click(byText('button', 'Забули пароль'))
         await shot('forgot')
-        // Публічні кімнати інших гравців
         const others = []
         for (const [i, name] of ['Андрій', 'Марта'].entries()) {
             const s = await connect(url, `t${800 + i}`, `doc-public-${i}`)
@@ -35,7 +33,6 @@ async function main() {
         }
         await wait(400)
         const [code0] = rooms.keys()
-        // Гість: імʼя + код → справді потрапляє в кімнату
         await click(q('.card > .btn.full'))
         await type(q('#join-name'), NAMES[1])
         await type(q('#join-code'), code0.toLowerCase())
@@ -44,12 +41,11 @@ async function main() {
         await until(`${q('.lobby-code-value')}?.textContent === '${code0}'`)
         if (Object.keys(rooms.get(code0).players).length !== 2) throw new Error('гість не зайшов')
         await open('/home')
-        await until(q('#join-code')) // головна гостю недоступна — веде на вхід за кодом
+        await until(q('#join-code'))
         console.log('гість: вхід за кодом працює, головна закрита')
         await open(`/join/${code0}`)
         await until(q('#join-name'))
         await shot('invite')
-        // Далі — акаунт
         await signIn()
         await open('/home')
         await type(q('.playName'), NAMES[0])
@@ -87,7 +83,6 @@ async function main() {
         await click(q('.slot-kick'))
         await shot('kick-lobby')
         await click(byText('.overlay.show button', 'Скасувати'))
-        // Публічна кімната: чат у лобі
         await click(byText('.lobby-settings button, .lobby-settings label', 'Публічна'))
         await wait(400)
         say(bots[0], 'Привіт! Хто тут уперше?')
@@ -95,7 +90,6 @@ async function main() {
         await until(`document.querySelectorAll('.chat-msg').length === 2`)
         await shot('chat-lobby', q('.chat'), 330)
         await click(byText('.lobby-settings button, .lobby-settings label', 'Публічна'))
-        // Преміум-кімната — щоб показати режим здібностей
         room.isVip = true
         await cmd('Page.reload')
         await until(byText('.lobby-settings *', 'Режим здібностей'))
@@ -136,11 +130,9 @@ async function main() {
             for (const b of alive()) b.emit('VOTE', { roomCode: code, targetId: (b === victim ? alive()[0] : victim).playerId })
             await confirm()
         }
-        // Відкриття картки: вибір і підтвердження
         await click(`document.querySelectorAll('.my-card-item:not([disabled])')[0]`)
         await shot('confirm', q('#my-actions'), 250)
         await click(q('#my-actions .btn.green'))
-        // Двоє ще не відкрили картку: «Готовий» чекає, а хост може прибрати того, хто зник
         for (const b of bots.slice(0, 3)) b.emit('REVEAL_CARD', { roomCode: code, category: cats[0] })
         await wait(700)
         await shot('waiting', `document.querySelectorAll('.player-card')[2]`, 130)
@@ -157,7 +149,6 @@ async function main() {
         await click(byText('[role=menuitem]', 'Вийти'))
         await shot('leave')
         await click(byText('.overlay.show button', 'Залишитись'))
-        // Здібність «Підглядання: Дві»
         await click(byText('#my-actions button', 'ЗДІБНІСТЬ'))
         await shot('ability2', byText('#my-actions button', 'Застосувати'), 520)
         await click(byText('#my-actions button', 'Застосувати'))
@@ -167,7 +158,6 @@ async function main() {
         await shot('peek')
         await click(q('.overlay.show .btn'))
         await shot('peeked', `${q('.trait.peeked')}.closest('.player-card')`, 60)
-        // Чат під час гри буває лише в публічній кімнаті — показуємо й повертаємо приватну
         room.isPublic = true
         say(bots[0], 'Я інженер, полагоджу генератор')
         say(bots[2], 'А хто вміє лікувати?')
@@ -186,7 +176,6 @@ async function main() {
         await kick('vote')
         await shot('result')
         await closeOverlay()
-        // Раунд 2 — нічия: троє проти двох останніх
         await revealMine(); await botsReveal(); await ready()
         const [a, b, c, d] = alive()
         a.emit('VOTE', { roomCode: code, targetId: c.playerId }); b.emit('VOTE', { roomCode: code, targetId: c.playerId })
@@ -209,7 +198,6 @@ async function main() {
                 await shot('out', q('.out-players'), 260)
             }
             await revealMine(); await botsReveal(); await ready()
-            // Голосування лише між кандидатами нічиєї
             if (room.tiedCandidates.length) {
                 for (const x of alive()) x.emit('VOTE', { roomCode: code, targetId: (x === d ? c : d).playerId })
                 await myVote(d.playerId); await confirm()
@@ -221,7 +209,6 @@ async function main() {
         await run(`(() => { const o = document.querySelector('.overlay.show'); const e = [...o.querySelectorAll('div')].filter(x => x.textContent.startsWith('📻')).at(-1); o.scrollTop += e.getBoundingClientRect().top - 110 })()`)
         await shot('final2')
         fs.writeFileSync(path.join(__dirname, 'shots', 'room.json'), JSON.stringify({ disaster: room.disaster, pack: room.pack, threat: room.threat, outside: room.outside, final: room.finalResult, cards: Object.fromEntries(Object.values(room.players).map(p => [p.name, room.cards[p.id]])) }, null, 2))
-        // Творець кімнати виходить — решта бачить пояснення на головній
         const creator = await connect(url, 't820', 'doc-creator')
         const made = new Promise(done => creator.once('ROOM_CREATED', done))
         creator.emit('CREATE_ROOM', { playerName: 'Марко' })
@@ -234,7 +221,6 @@ async function main() {
         await until(q('.room-notice'))
         await hidePrice()
         await shot('closed')
-        // Англійський інтерфейс
         await open('/home')
         await until(q('.lang-switch'))
         await click(`document.querySelectorAll('.lang-switch button')[1]`)

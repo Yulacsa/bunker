@@ -22,13 +22,11 @@ import { rememberRoomClosed } from '../lib/roomClosed'
 import type { RoomClosedInfo } from '../lib/roomClosed'
 import { useT, tNow, useDocumentLang } from '../i18n'
 
-const FREE_MAX = 8 // ліміт безкоштовної кімнати до відповіді сервера (ROOM_INFO)
+const FREE_MAX = 8
 const MIN_PLAYERS = 4
 
 type RoomInfo = { roomCode: string; isVip: boolean; maxPlayers: number; phase: string; lang?: Lang; isPublic?: boolean }
 
-// Перемикач налаштувань кімнати (здібності, 18+) з коротким поясненням.
-// Справжня кнопка з role="switch" — працює з клавіатури й екранним читачем
 function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (value: boolean) => void; label: string; hint: string }) {
     return (
         <button
@@ -73,30 +71,27 @@ export default function LobbyPage() {
     const [confirmLeave, setConfirmLeave] = useState(false)
     const [kickTarget, setKickTarget] = useState<Player | null>(null)
     const [players, setPlayers] = useState<Record<string, Player>>({})
-    // Ліміти кімнати визначає сервер (за VIP того, хто її створив)
     const [roomIsVip, setRoomIsVip] = useState(false)
-    const [maxPlayers, setMaxPlayers] = useState(FREE_MAX) // ліміт кімнати від сервера
-    // Мова карток у кімнаті = мова хоста (обрана на головній)
+    const [maxPlayers, setMaxPlayers] = useState(FREE_MAX)
     const myLang = useGameStore(s => s.lang)
     const [roomLang, setRoomLang] = useState<Lang>(() => useGameStore.getState().lang)
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
     const [adultContent, setAdultContent] = useState(false)
-    const [gentle, setGentle] = useState(false) // «Без болючих тем»
-    const [isPublic, setIsPublic] = useState(false) // видно в «Знайти гру»
+    const [gentle, setGentle] = useState(false)
+    const [isPublic, setIsPublic] = useState(false)
     const [errorMsg, setErrorMsg] = useState('')
     const [inviteStatus, setInviteStatus] = useState('')
     const [showQr, setShowQr] = useState(false)
     const [showRules, setShowRules] = useState(false)
     const [disconnected, setDisconnected] = useState(false)
 
-    // Розширення кімнати преміумом прямо з лобі
     const [searchParams] = useSearchParams()
     const payment = searchParams.get('payment')
-    const [fullAttempt, setFullAttempt] = useState('') // імʼя того, хто не зміг зайти
+    const [fullAttempt, setFullAttempt] = useState('')
     const [price, setPrice] = useState<Price | null>(null)
     const [buying, setBuying] = useState(false)
-    const [isGuest, setIsGuest] = useState(false) // гість не може купити преміум — потрібен акаунт
-    const [refreshRound, setRefreshRound] = useState(0) // «Перевірити ще раз» — новий цикл перевірок
+    const [isGuest, setIsGuest] = useState(false)
+    const [refreshRound, setRefreshRound] = useState(0)
     const [refreshGaveUp, setRefreshGaveUp] = useState(false)
 
     useEffect(() => {
@@ -107,7 +102,6 @@ export default function LobbyPage() {
         }
         store.setNotice('')
 
-        // При кожному (пере)підключенні: створюємо кімнату або повертаємось у свою
         const handleConnect = () => {
             setDisconnected(false)
             setErrorMsg('')
@@ -131,11 +125,10 @@ export default function LobbyPage() {
         if (socket.connected) handleConnect()
         else socket.connect()
 
-        // Сервер створив кімнату і дав їй код — запамʼятовуємо (переживе оновлення сторінки)
         socket.on('ROOM_CREATED', ({ roomCode: code }: { roomCode: string }) => {
             const s = useGameStore.getState()
             s.setRoomCode(code)
-            s.setIsHost(false) // далі — звичайне повернення в кімнату через JOIN_ROOM
+            s.setIsHost(false)
         })
 
         socket.on('ROOM_INFO', (info: RoomInfo) => {
@@ -143,16 +136,13 @@ export default function LobbyPage() {
             setMaxPlayers(info.maxPlayers)
             if (info.lang) setRoomLang(info.lang)
             setIsPublic(!!info.isPublic)
-            // Гра вже йде (наприклад, оновили сторінку лобі) — одразу в гру
             if (info.phase !== 'lobby') navigate('/game')
         })
 
-        // Сервер надіслав оновлений список гравців
         socket.on('PLAYERS_UPDATE', (updatedPlayers: Record<string, Player>) => {
             setPlayers(updatedPlayers)
         })
 
-        // Помилка при приєднанні
         socket.on('JOIN_ERROR', ({ message }: { message: string }) => {
             useGameStore.getState().setRoomCode('')
             useGameStore.getState().setNotice(message)
@@ -170,18 +160,15 @@ export default function LobbyPage() {
             setErrorMsg(message)
         })
 
-        // Хост почав гру — всі переходять на /game
         socket.on('START_GAME', ({ disaster, bunker }: { disaster: string; bunker: Bunker }) => {
             useGameStore.getState().setDisaster(disaster)
             useGameStore.getState().setBunker(bunker)
             navigate('/game')
         })
 
-        // Відключаємось тільки якщо йдемо на головну, не на гру
         return () => {
             socket.off('connect', handleConnect)
             socket.off('disconnect')
-            // Саме свій обробник: без нього off зняв би й повторне підключення з lib/socket.ts
             socket.off('connect_error', handleConnectError)
             socket.off('ROOM_CREATED')
             socket.off('ROOM_INFO')
@@ -194,7 +181,6 @@ export default function LobbyPage() {
         }
     }, [navigate])
 
-    // Посилання-запрошення: на телефоні — меню «Поділитися», на компʼютері — копія в буфер
     async function invite() {
         const result = await shareOrCopy(t('Заходь грати в БУНКЕР! Кімната {code}', { code: roomCode }), inviteLink(roomCode))
         if (result === 'copied') setInviteStatus(t('✓ Посилання скопійовано — встав його в чат'))
@@ -213,7 +199,6 @@ export default function LobbyPage() {
     const slots = Math.max(Math.min(maxSlots, maxPlayers), playerList.length)
     const limitLabel = maxPlayers
 
-    // Хост безкоштовної кімнати може розширити її преміумом, коли місць забракло
     const canUpgrade = amHost && !roomIsVip
     const showUpgrade = canUpgrade && (playerList.length >= maxPlayers || !!fullAttempt || payment === 'success' || payment === 'cancel')
 
@@ -223,7 +208,6 @@ export default function LobbyPage() {
         getMe().then(me => setPrice(me.price)).catch(() => {})
     }, [showUpgrade, price])
 
-    // Повернулись з оплати: банк повідомляє сервер не миттєво — перепитуємо кожні 3 с до хвилини
     useEffect(() => {
         if (payment !== 'success' || !canUpgrade || !roomCode) return
         socket.emit('REFRESH_VIP', { roomCode })
@@ -232,7 +216,7 @@ export default function LobbyPage() {
             socket.emit('REFRESH_VIP', { roomCode })
             if (++attempts >= 20) {
                 clearInterval(timer)
-                setRefreshGaveUp(true) // банк затримався — даємо кнопку спробувати ще раз
+                setRefreshGaveUp(true)
             }
         }, 3000)
         return () => clearInterval(timer)
@@ -242,7 +226,6 @@ export default function LobbyPage() {
         setBuying(true)
         setErrorMsg('')
         try {
-            // Преміум уже куплено (наприклад, в іншій вкладці) — платити вдруге не треба
             if ((await getMe()).isVip) {
                 socket.emit('REFRESH_VIP', { roomCode })
                 setBuying(false)
@@ -297,7 +280,6 @@ export default function LobbyPage() {
                     </div>
                 </header>
 
-                {/* Код в один рядок із кнопками; QR — лише на натискання, щоб гравців було видно одразу */}
                 <section className="lobby-card lobby-code">
                     <div className="lobby-label">{t('Код кімнати')}</div>
                     <div className="lobby-code-row">
@@ -325,15 +307,12 @@ export default function LobbyPage() {
                     </div>
                 </section>
 
-                {/* Мова гри обирається на головній; якщо в хоста інша — підказуємо, якою мовою будуть картки */}
                 {roomLang !== myLang && (
                     <div className="lobby-hint" style={{ textAlign: 'center' }}>
                         {roomLang === 'en' ? t('Картки в цій кімнаті — англійською (мова хоста)') : t('Картки в цій кімнаті — українською (мова хоста)')}
                     </div>
                 )}
 
-                {/* Рід у картках можна змінити до початку гри — сервер оновить його при повторному вході.
-                    В англійській рід не потрібен: картки однакові для всіх */}
                 {roomLang === 'uk' && (
                     <section className="lobby-card">
                         <GenderPicker value={gender} onChange={(g: Gender) => {

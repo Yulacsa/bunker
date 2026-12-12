@@ -1,7 +1,6 @@
 import type { Threat } from '../../game/data'
 import { useT } from '../../i18n'
 
-// Підказка про майбутню загрозу — зʼявляється посеред гри, підходить до кількох загроз
 export function ThreatSignBanner({ text }: { text: string }) {
     const t = useT()
     return (
@@ -13,7 +12,6 @@ export function ThreatSignBanner({ text }: { text: string }) {
     )
 }
 
-// Загроза в бункері — відкривається перед останнім раундом і вирішує, кого лишити
 export default function ThreatBanner({ threat }: { threat: Threat }) {
     const t = useT()
     return (

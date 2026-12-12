@@ -1,4 +1,3 @@
-// Знахідки перевірки якості: рішення не ухвалює меншість (відключення, перезапуск), чесні імена, здача
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { fork } = require('child_process')
@@ -63,7 +62,6 @@ test('здача не закінчує раунд: номер раунду й в
     assert.deepEqual(room.revealsThisRound[ps[0].playerId], ['Вік'])
 })
 
-// ── Перезапуск сервера (окремий процес, як у persistence.test.js) ──
 const roomsFile = path.join(os.tmpdir(), `bunker-fair-${process.pid}.json`)
 let child = null
 function startChild() {
@@ -93,7 +91,7 @@ test('після перезапуску сервера 2 голоси з 4 не 
     await wait(150)
     await readyUp(ps, code)
     await castVotes(code, [[ps[0], ps[3]], [ps[1], ps[3]]])
-    await wait(800) // запис у файл відкладений
+    await wait(800)
     for (const s of ps) s.close()
     await stopChild()
 

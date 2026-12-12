@@ -1,7 +1,6 @@
 import { useGameStore, type Lang } from '../store/gameStore'
 import socket from '../lib/socket'
 
-// Перемикач мови інтерфейсу: UA / EN. Сервер дізнається одразу — помилки прийдуть цією мовою
 const OPTIONS: { lang: Lang; label: string; title: string }[] = [
     { lang: 'uk', label: 'UA', title: 'Українська' },
     { lang: 'en', label: 'EN', title: 'English' },

@@ -1,4 +1,3 @@
-// Відкриття карт, готовність, голосування, нічиї, здібності-вето
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { startServer, stopServer, connect, closeAll, once, wait, createRoom, makeGame, readyUp, castVotes, cycle } = require('./helpers')
@@ -21,7 +20,6 @@ test('6 гравців: «Готовий» лише після карти, по 
     ps[1].emit('TOGGLE_READY', { roomCode: code })
     assert.match((await notYet)?.message || '', /відкрий картку/)
 
-    // 5 закритих карт / 4 виключення, що лишились → по 2 за раунд
     let revealed = 0
     ps[1].on('CARD_REVEALED', e => { if (e.playerId === ps[0].playerId) revealed++ })
     for (const category of ['Вік', 'Хобі', 'Багаж']) ps[0].emit('REVEAL_CARD', { roomCode: code, category })
@@ -52,13 +50,12 @@ test('6 гравців: «Готовий» лише після карти, по 
     ps[1].emit('VOTE', { roomCode: code, targetId: ps[0].playerId })
     await wait(150)
     assert.equal(result, null, 'чекаємо останнього')
-    ps[5].disconnect() // той, хто не голосував, відключився
+    ps[5].disconnect()
     await wait(200)
     assert.equal(result?.eliminatedId, target.playerId)
     assert.equal(result.round, 2)
 })
 
-// Нічия → кожен обирає варіант; повертає TIE_DECISION, отриманий першим гравцем
 async function tieRound(ps, code, category = 'Вік') {
     const decision = once(ps[0], 'TIE_DECISION')
     await readyUp(ps, code, category)
@@ -76,7 +73,6 @@ test('нічия: більшість обирає «пропустити» — �
     assert.deepEqual(d.options, ['revote', 'skip', 'lottery'])
     assert.equal(d.candidates.length, 4)
 
-    // Поки вирішують — «Готовий» не діє
     let voteStarted = false
     ps[0].on('VOTE_STARTED', () => { voteStarted = true })
     for (const s of ps) s.emit('TOGGLE_READY', { roomCode: code })

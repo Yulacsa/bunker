@@ -1,14 +1,8 @@
-// Telegram-бот гри: правила, інструкція зі скрінами (guide/), часті питання (faq.js), відгук із рейтингом, звернення в підтримку. Мови: українська й англійська.
-// Звернення й відгуки бот пересилає адміністраторці (TELEGRAM_ADMIN_CHAT_ID) — їй завжди українською.
-// Відповідь адміністраторки (кнопка «Відповісти» або reply на звернення) бот передає гравцеві.
-// Працює через long polling — окремий вебхук і публічна адреса не потрібні.
-// Тексти шлемо без parse_mode: так текст гравця не може «зламати» розмітку
 const fs = require('fs')
 const path = require('path')
 const { GUIDE } = require('./guide')
 const { FAQ } = require('./faq')
 
-// Короткі правила. Повні — у грі (bunker-game/src/components/RulesModal.tsx): міняєш правила там — онови й тут
 const TEXT = {
     uk: {
         btn: { play: '🎮 Грати', rules: '📖 Правила', guide: '📱 Як користуватися', review: '⭐ Залишити відгук', support: '❓ Питання й підтримка', lang: '🌐 Мова' },
@@ -106,27 +100,22 @@ const TEXT = {
 const LANGS = Object.keys(TEXT)
 const FLAG = { uk: '🇺🇦', en: '🇬🇧' }
 
-// Будь-яка кнопка меню будь-якою мовою → дія
 const ACTION_BY_BUTTON = new Map()
 for (const lang of LANGS) for (const [action, label] of Object.entries(TEXT[lang].btn)) ACTION_BY_BUTTON.set(label, action)
-// Старі написи: у гравців у чаті могла лишитися попередня клавіатура
 for (const label of ['🆘 Підтримка', '🆘 Support']) ACTION_BY_BUTTON.set(label, 'support')
 const COMMANDS = { '/start': 'menu', '/menu': 'menu', '/rules': 'rules', '/guide': 'guide', '/play': 'play', '/review': 'review', '/support': 'support', '/faq': 'support', '/language': 'lang', '/cancel': 'cancel' }
 
 const menuFor = (t) => ({ keyboard: [[{ text: t.btn.play }, { text: t.btn.rules }], [{ text: t.btn.guide }, { text: t.btn.review }], [{ text: t.btn.support }, { text: t.btn.lang }]], resize_keyboard: true, is_persistent: true })
 
-const SUPPORT_LIMIT = 10 // звернень на годину від одного гравця — захист від спаму
+const SUPPORT_LIMIT = 10
 const MAX_TEXT = 2000
 
-// Кнопка під зверненням: кому відповідати й на яке саме повідомлення гравця
 const answerButton = (userId, messageId) => ({ inline_keyboard: [[{ text: '✍️ Відповісти', callback_data: `answer:${userId}:${messageId}` }]] })
 const parseAnswer = (data) => { const m = /^answer:(\d+):(\d+)$/.exec(data || ''); return m ? { userId: Number(m[1]), messageId: Number(m[2]) } : null }
 
-// Мітка в повідомленні адміністраторці: за нею знаємо, кому відповідати
 const tag = (userId) => `#u${userId}`
 const tagOf = (text) => { const m = /#u(\d+)/.exec(text || ''); return m ? Number(m[1]) : null }
 
-// Кому адресовано reply адміністраторки: спершу з кнопки, інакше (відгуки, старі звернення) — з мітки
 function targetOf(replied) {
     const target = parseAnswer(replied?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data)
     if (target) return target
@@ -139,17 +128,16 @@ function who(from = {}) {
     return from.username ? `${name} (@${from.username})` : name
 }
 
-// langFile — де памʼятати вибрану мову між перезапусками (null — лише в памʼяті)
 function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (...a) => fetch(...a), log = console }) {
     const admin = adminChatId ? Number(adminChatId) : null
-    const states = new Map() // userId → { mode: 'review_rating' | 'review_text' | 'support' | 'answer', rating, target }
-    const supportHits = new Map() // userId → [час звернень]
-    const langs = new Map() // userId → 'uk' | 'en'
+    const states = new Map()
+    const supportHits = new Map()
+    const langs = new Map()
     let offset = 0
     let running = false
 
     if (langFile) {
-        try { for (const [id, lang] of Object.entries(JSON.parse(fs.readFileSync(langFile, 'utf8')))) if (TEXT[lang]) langs.set(Number(id), lang) } catch { /* файлу ще немає */ }
+        try { for (const [id, lang] of Object.entries(JSON.parse(fs.readFileSync(langFile, 'utf8')))) if (TEXT[lang]) langs.set(Number(id), lang) } catch { }
     }
     function saveLangs() {
         if (!langFile) return
@@ -159,7 +147,6 @@ function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (
         } catch (err) { log.warn('Бот: не вдалось зберегти мови —', err.message) }
     }
 
-    // Мова: вибрана гравцем, інакше — мова його Telegram (українська для uk/ru, решта — англійська)
     const langOf = (from) => langs.get(from.id) || (/^(uk|ru)/.test(from.language_code || 'uk') ? 'uk' : 'en')
     const t = (from) => TEXT[langOf(from)]
 
@@ -171,7 +158,6 @@ function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (
         if (!data.ok) throw new Error(`Telegram ${method}: ${data.description || res.status}`)
         return data.result
     }
-    // Те саме, але з фото: JSON-поля й файл в одному запиті
     async function callWithFile(method, body, file) {
         const form = new FormData()
         for (const [key, value] of Object.entries(body)) form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value))
@@ -183,7 +169,6 @@ function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (
     }
     const send = (chatId, text, extra = {}) => call('sendMessage', { chat_id: chatId, text, ...extra })
 
-    // Telegram не приймає localhost у кнопках-посиланнях
     const playable = /^https:\/\//.test(gameUrl || '')
 
     const showMenu = (chatId, from, text = t(from).hello) => send(chatId, text, { reply_markup: menuFor(t(from)) })
@@ -197,8 +182,7 @@ function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (
         await send(chatId, t(from).go, { reply_markup: { inline_keyboard: [[{ text: t(from).open, url: gameUrl }]] } })
     }
 
-    // Інструкція: одне повідомлення зі скріном, кнопки ◀ ▶ гортають його на місці (чат не засмічується)
-    const photoIds = new Map() // файл → file_id у Telegram: вдруге той самий скрін не завантажуємо
+    const photoIds = new Map()
     async function showGuide(chatId, from, step = 0, messageId = null) {
         const steps = GUIDE[langOf(from)]
         const { file, caption } = steps[step]
@@ -224,7 +208,6 @@ function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (
         await send(chatId, t(from).rate, { reply_markup: { inline_keyboard: [stars.slice(0, 3), stars.slice(3)] } })
     }
 
-    // Список питань і відповіді — в одному повідомленні: воно міняється на місці
     async function showFaq(chatId, from, id = null, messageId = null) {
         const item = FAQ[langOf(from)].find(f => f.id === id)
         const text = item ? `${item.q}\n\n${item.a}` : t(from).faq
@@ -248,7 +231,6 @@ function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (
         return hits.length > SUPPORT_LIMIT
     }
 
-    // Гравець написав звернення — пересилаємо адміністраторці з міткою (і мовою гравця, щоб знати, як відповідати)
     async function forwardSupport(msg) {
         const from = msg.from
         states.delete(from.id)
@@ -268,27 +250,24 @@ function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (
         states.delete(from.id)
         if (admin) {
             const body = `${'⭐'.repeat(rating)} Відгук ${rating}/5 ${tag(from.id)} ${FLAG[langOf(from)]}\nВід: ${who(from)}` + (text ? `\n\n${text.slice(0, MAX_TEXT)}` : '')
-            await send(admin, body, { reply_markup: answerButton(from.id, 0) }) // 0 — без прикріплення до повідомлення
+            await send(admin, body, { reply_markup: answerButton(from.id, 0) })
         } else log.warn('Бот: TELEGRAM_ADMIN_CHAT_ID не заповнено — відгук не переслано')
         log.log(`Відгук ${rating}/5 від ${from.id}`)
         await send(chatId, rating >= 4 ? t(from).thanksGood : t(from).thanksBad, { reply_markup: menuFor(t(from)) })
     }
 
-    // Адміністраторка натиснула «Відповісти»: її наступне повідомлення піде гравцеві
     async function askAnswer(chatId, from, target, message) {
         states.set(from.id, { mode: 'answer', target })
         const name = /^Від: (.+)$/m.exec(message.text || message.caption || '')?.[1]
         await send(chatId, `Напиши відповідь${name ? ` для ${name}` : ''} одним повідомленням — я передам. Можна фото.\n\nПередумав(-ла)? Натисни /cancel`)
     }
 
-    // Відповідь адміністраторки (після кнопки або reply на звернення) — передаємо гравцеві його мовою
     async function adminReply(msg, target = null) {
         states.delete(msg.from.id)
         target ??= targetOf(msg.reply_to_message)
         if (!target) return send(msg.chat.id, 'Щоб відповісти гравцеві, зроби reply саме на повідомлення зі зверненням (з міткою #u…).')
         const { userId, messageId } = target
         const { answer: heading, askAgain } = TEXT[langs.get(userId) || 'uk']
-        // Прикріплюємо до питання гравця, щоб було видно, на що відповідь; «Написати ще» — продовжити розмову
         const extra = { reply_markup: { inline_keyboard: [[{ text: askAgain, callback_data: 'ask' }]] } }
         if (messageId) extra.reply_parameters = { message_id: messageId, allow_sending_without_reply: true }
         try {
@@ -309,14 +288,12 @@ function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (
         const chatId = msg.chat.id
         const text = (msg.text || '').trim()
 
-        // /id — щоб адміністраторка дізналась свій chat id для .env
         if (text === '/id') return send(chatId, t(from).yourId(chatId))
         if (admin && chatId === admin && targetOf(msg.reply_to_message)) return adminReply(msg)
 
         const action = COMMANDS[text] || ACTION_BY_BUTTON.get(text)
         if (action) states.delete(from.id)
         switch (action) {
-            // Перший /start — спершу питаємо мову
             case 'menu': return langs.has(from.id) ? showMenu(chatId, from) : askLang(chatId)
             case 'lang': return askLang(chatId)
             case 'cancel': return showMenu(chatId, from, t(from).cancelled)
@@ -329,7 +306,7 @@ function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (
 
         const state = states.get(from.id)
         if (state?.mode === 'answer') return adminReply(msg, state.target)
-        if (admin && chatId === admin && msg.reply_to_message && !state) return adminReply(msg) // reply не на звернення — підкажемо
+        if (admin && chatId === admin && msg.reply_to_message && !state) return adminReply(msg)
         if (state?.mode === 'support') return forwardSupport(msg)
         if (state?.mode === 'review_text') return sendReview(chatId, from, state.rating, text)
         if (state?.mode === 'review_rating') return send(chatId, t(from).tapStars)
@@ -381,7 +358,6 @@ function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (
         }
     }
 
-    // Список команд у меню Telegram — окремо для кожної мови інтерфейсу Telegram
     async function setCommands() {
         const names = ['start', 'play', 'rules', 'guide', 'review', 'support', 'language']
         for (const lang of LANGS) {
@@ -390,7 +366,6 @@ function createBot({ token, adminChatId, gameUrl, langFile = null, fetchImpl = (
         }
     }
 
-    // Long polling: Telegram тримає запит до 50 с і віддає нові повідомлення
     async function start() {
         running = true
         await call('deleteWebhook', {}).catch(() => {})

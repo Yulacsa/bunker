@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { useT } from '../i18n'
 import { SUPPORT_URL } from '../lib/links'
 
-// Короткі правила гри (переклад кожного рядка — у i18n/en.json). Тексти — масивом, щоб легко правити разом зі змінами правил на сервері
 const SECTIONS: { title: string; lines: string[] }[] = [
     {
         title: '🎯 Мета',
@@ -79,7 +78,6 @@ const SECTIONS: { title: string; lines: string[] }[] = [
 
 export default function RulesModal({ onClose }: { onClose: () => void }) {
     const t = useT()
-    // Escape закриває вікно
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
         window.addEventListener('keydown', onKey)
@@ -107,7 +105,6 @@ export default function RulesModal({ onClose }: { onClose: () => void }) {
     )
 }
 
-// Кнопка «?» — відкриває правила будь-де
 export function RulesButton({ onClick }: { onClick: () => void }) {
     const t = useT()
     return (

@@ -4,7 +4,6 @@ import { CAT_LABEL, noBreak } from '../../game/data'
 import CardHint from './CardHint'
 import { useT } from '../../i18n'
 
-// Результат «Підглядання» — бачиш лише ти
 export function PeekOverlay({ targetName, values, onClose }: { targetName: string; values: Record<string, string>; onClose: () => void }) {
     const t = useT()
     return (
@@ -28,7 +27,6 @@ export function PeekOverlay({ targetName, values, onClose }: { targetName: strin
     )
 }
 
-// «Вето: Перенаправлення» — обрати, хто вийде замість тебе
 export function RedirectOverlay({ choices, onChoose }: { choices: { id: string; name: string }[]; onChoose: (id: string) => void }) {
     const t = useT()
     return (
@@ -49,7 +47,6 @@ export function RedirectOverlay({ choices, onChoose }: { choices: { id: string; 
     )
 }
 
-// «Вето: Перевибори» — тебе виключили, але можна вимагати повторного голосування
 export function RevoteOverlay({ closedCategories, onUse, onDecline }: { closedCategories: CardCategory[]; onUse: (cat: CardCategory) => void; onDecline: () => void }) {
     const [choosing, setChoosing] = useState(false)
     const t = useT()

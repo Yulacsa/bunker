@@ -3,7 +3,6 @@ import { useT } from '../../i18n'
 
 type Props = { players: Player[]; onKick: (id: string) => void; onClose: () => void }
 
-// Хост прибирає того, на кого всі чекають (заснув, відійшов) — інакше партія стоятиме
 export default function KickDialog({ players, onKick, onClose }: Props) {
     const t = useT()
     return (

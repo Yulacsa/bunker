@@ -1,7 +1,3 @@
-// Переклад інтерфейсу. Ключ — сам український текст: t('Створити кімнату') → «Create room» англійською.
-// Так код лишається читабельним, а en.json — це просто словник «як по-українськи → як по-англійськи».
-// Числа й імена — через {назва}: t('Гравців: {n}', { n: 5 })
-// Картки й події перекладає сервер (мовою кімнати) — тут лише кнопки, підписи й підказки
 import { useCallback, useEffect } from 'react'
 import en from './en.json'
 import { useGameStore, type Lang } from '../store/gameStore'
@@ -28,16 +24,13 @@ export function translate(lang: Lang, text: string, vars?: Vars): string {
 
 export type TFunction = (text: string, vars?: Vars) => string
 
-// У компонентах: const t = useT()
 export function useT(): TFunction {
     const lang = useGameStore(s => s.lang)
     return useCallback((text: string, vars?: Vars) => translate(lang, text, vars), [lang])
 }
 
-// Поза компонентами (обробники сокета, утиліти) — поточна мова зі сховища
 export const tNow: TFunction = (text, vars) => translate(useGameStore.getState().lang, text, vars)
 
-// Мова сторінки для браузера й читачів екрана
 export function useDocumentLang() {
     const lang = useGameStore(s => s.lang)
     useEffect(() => {

@@ -1,4 +1,3 @@
-// Контент і роздача: назви в загрозах існують, дублів немає, роздача чесна (тисячі прогонів)
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const {
@@ -12,7 +11,6 @@ const ROOMS = ['Медпункт', 'Майстерня з інструмента
     'Спортзал', 'Генераторна', 'Система фільтрації води', 'Кухня з запасом спецій', 'Дитяча кімната', 'Тир', 'Склад одягу', 'Кінозал']
 const known = new Set([...TAG_OF.keys(), ...ROOMS, ...BUNKER_TRAITS])
 
-// Детермінований генератор — тест не «моргає»
 function seeded(seed) {
     return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
 }
@@ -67,7 +65,6 @@ test('роздача: у кожного плюс, 1–3 мінуси, не бі�
         }
     }
     assert.ok(fair / hands > 0.99, `чесних рук ${(100 * fair / hands).toFixed(1)}%`)
-    // Раніше гарантія робила Факт плюсом у ~93% роздач — мінусові факти майже не випадали
     assert.ok(factPlus / hands < 0.5, `Факт-плюс у ${(100 * factPlus / hands).toFixed(1)}% рук`)
 })
 
@@ -100,7 +97,6 @@ test('загроза під склад; вирок рахує і допомог�
     const { hands } = dealHands(['a', 'b', 'c', 'd', 'e', 'f'], { random })
     assert.ok(THREATS.includes(pickThreat(hands, random)))
 
-    // Завжди хоч один гравець має картку, що допоможе із загрозою (класика й тематичні набори)
     const { PACKS } = require('../packs')
     for (let g = 0; g < 400; g++) {
         const pack = [null, ...Object.keys(PACKS)][g % 4]
@@ -127,7 +123,6 @@ test('підказки про загрозу: кожна підходить до
     const all = [...THREATS, ...Object.values(require('../packs').PACKS).flatMap(p => p.threats)].map(t => t.text)
     for (const s of THREAT_SIGNS) {
         for (const t of s.threats) assert.ok(all.includes(t), `немає такої загрози: ${t}`)
-        // Без тематичних теж: у звичайній партії підказка не має видавати загрозу
         assert.ok(s.threats.filter(t => THREATS.some(x => x.text === t)).length >= 3, s.text)
     }
     for (const t of all) assert.ok(THREAT_SIGNS.filter(s => s.threats.includes(t)).length >= 2, t)
@@ -185,7 +180,6 @@ test('баланс колод: у кожній ≥35 карток, мінусі�
     }
 })
 
-// «Лінтер» тексту карток: без російських літер, парні дужки, без подвійних пробілів, не надто довгі
 test('тексти карток охайні', () => {
     const all = [...TAG_OF.keys(), ...BUNKER_TRAITS, ...Object.values(LEGENDARY).flat()]
     for (const c of all) {
@@ -196,7 +190,6 @@ test('тексти карток охайні', () => {
     }
 })
 
-// Рід: кожна картка в формі «він» і «вона» повертається до нейтральної назви (теги й загрози не ламаються)
 test('рід у картках: форми «він/вона» впізнаються як та сама картка', () => {
     const { genderize, neutralOf } = require('../gender')
     for (const c of TAG_OF.keys()) {
@@ -212,7 +205,6 @@ test('рід у картках: форми «він/вона» впізнают�
     assert.equal(genderize('Сліпий(-а)', 'm'), 'Сліпий')
 })
 
-// Тематичні набори: картки унікальні, назви в загрозах існують, теги правильні, роздача чесна й «тематична»
 test('тематичні набори: унікальні картки, відомі назви, чесна роздача з помітною темою', () => {
     const { PACKS } = require('../packs')
     const { genderize, neutralOf } = require('../gender')
@@ -241,7 +233,6 @@ test('тематичні набори: унікальні картки, відо
         const knownHere = new Set([...known, ...pack.traits])
         for (const t of pack.threats) for (const h of [...t.helps, ...(t.hurts || [])]) assert.ok(knownHere.has(h), `${id}: загроза «${t.text}» — невідома «${h}»`)
     }
-    // Роздача з набором: чесна, і в середньому кожен отримує хоча б одну тематичну картку
     const random = seeded(7)
     for (const id of Object.keys(PACKS)) {
         let themed = 0, players = 0
@@ -255,7 +246,6 @@ test('тематичні набори: унікальні картки, відо
             }
         }
         assert.ok(themed / players >= 1, `${id}: тематичних карток замало (${(themed / players).toFixed(2)} на гравця)`)
-        // Рука, де є картка з першої загрози набору, — тоді загроза з набору
         const first = PACKS[id].threats[0]
         const threat = pickThreat({ p: { 'Багаж': first.helps[0], 'Професія': first.helps[0], 'Хобі': first.helps[0], 'Знання': first.helps[0], 'Здоровя': first.helps[0], 'Факт': first.helps[0], 'Фобія': first.helps[0] } }, () => 0.1, false, id)
         assert.ok(PACKS[id].threats.includes(threat), `${id}: загроза з набору`)

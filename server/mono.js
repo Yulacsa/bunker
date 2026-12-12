@@ -1,8 +1,3 @@
-// Оплата через Plata by mono (інтернет-еквайринг monobank).
-// Сторінка оплати monobank сама показує Apple Pay / Google Pay / картку.
-// Схема: створюємо рахунок (invoice) → гравець платить на pay.monobank.ua → monobank шле webhook
-// з підписом X-Sign (ECDSA) → перевіряємо підпис відкритим ключем monobank → вмикаємо преміум.
-// Документація: https://api.monobank.ua/docs/acquiring.html
 const crypto = require('crypto')
 
 const API = 'https://api.monobank.ua'
@@ -11,7 +6,6 @@ const isUnset = (value) => !value || /ЗАМІНИТИ|xxxx|\.\.\.|your[-_]/i.te
 const token = () => process.env.MONO_TOKEN
 const configured = () => !isUnset(process.env.MONO_TOKEN) && Number(process.env.MONO_PRICE_UAH) > 0
 
-// Ціна в копійках (monobank рахує в мінімальних одиницях, 980 — гривня)
 const priceKop = () => Math.round(Number(process.env.MONO_PRICE_UAH) * 100)
 const price = () => (configured() ? { amount: priceKop(), currency: 'uah' } : null)
 
@@ -26,10 +20,6 @@ async function call(path, { method = 'GET', body } = {}) {
     return data
 }
 
-/**
- * Рахунок на преміум. reference — id акаунта Supabase: за ним webhook знає, кому вмикати преміум.
- * Повертає { invoiceId, pageUrl }
- */
 async function createInvoice({ userId, redirectUrl, webHookUrl }) {
     return call('/api/merchant/invoice/create', {
         method: 'POST',
@@ -43,16 +33,14 @@ async function createInvoice({ userId, redirectUrl, webHookUrl }) {
             },
             redirectUrl,
             webHookUrl,
-            validity: 3600, // рахунок дійсний годину
+            validity: 3600,
             paymentType: 'debit',
         },
     })
 }
 
-// Поточний стан рахунку (на випадок, якщо webhook запізнився)
 const invoiceStatus = (invoiceId) => call(`/api/merchant/invoice/status?invoiceId=${encodeURIComponent(invoiceId)}`)
 
-// Відкритий ключ monobank для перевірки підпису. Кешуємо; якщо підпис не зійшовся — пробуємо оновити ключ раз
 let pubKeyPem = null
 async function getPubKey(refresh = false) {
     if (!pubKeyPem || refresh) {
@@ -62,7 +50,6 @@ async function getPubKey(refresh = false) {
     return pubKeyPem
 }
 
-// Справжній webhook від monobank? rawBody — тіло запиту байт у байт, sign — заголовок X-Sign (base64)
 async function verifyWebhook(rawBody, sign) {
     if (!sign || !Buffer.isBuffer(rawBody)) return false
     const check = (pem) => {
@@ -73,7 +60,7 @@ async function verifyWebhook(rawBody, sign) {
         }
     }
     if (check(await getPubKey())) return true
-    return check(await getPubKey(true)) // monobank міг змінити ключ
+    return check(await getPubKey(true))
 }
 
 module.exports = { configured, price, priceKop, createInvoice, invoiceStatus, verifyWebhook }

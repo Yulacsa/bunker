@@ -1,7 +1,6 @@
 import { useGameStore } from '../store/gameStore'
 import { useT } from '../i18n'
 
-// Чому гравець опинився поза кімнатою: творець вийшов, хост прибрав, кімнати вже немає
 export default function RoomNotice() {
     const t = useT()
     const notice = useGameStore(s => s.notice)

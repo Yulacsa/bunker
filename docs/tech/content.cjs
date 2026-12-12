@@ -1,5 +1,3 @@
-// Текст опису гри для PDF: архітектура й логіка словами, без фрагментів коду.
-// Кількість карток, таблиці звʼязків і здібностей беруться з коду гри, приклади — з партії на скрінах (shots/room.json)
 const fs = require('fs'), path = require('path')
 const S = path.join(__dirname, '../../server')
 const C = require(S + '/cards'), { THREATS, DISASTER_DESCRIPTIONS } = require(S + '/content'), { PACKS } = require(S + '/packs'), D = require(S + '/deal')
@@ -8,7 +6,6 @@ const scheme = require('./schemes.cjs')
 const game = require('./shots/room.json')
 
 const flat = (o) => Object.values(o).flatMap(x => (Array.isArray(x) ? x : flat(x)))
-// Здібності описано в index.js, а він одразу запускає сервер, тому читаємо їх із тексту файлу
 const ABILITIES = [...fs.readFileSync(S + '/index.js', 'utf8').matchAll(/id: '(\w+)',\s+category: '([^']+)',\s+name: '([^']+)',\s+desc: '([^']+)'/g)].map(([, id, cat, name, desc]) => ({ id, cat, name, desc }))
 const C_SIGNS = require(S + '/content').THREAT_SIGNS
 const N = {
@@ -22,17 +19,14 @@ const N = {
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const table = (head, rows, cls = '') => `<table class="${cls}"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`
-// Таблиця кнопок: перша колонка — назва кнопки, як на екрані
 const buttons = (rows) => table(['Кнопка або поле', 'Що відбувається'], rows.map(([a, b]) => [`<b>${a}</b>`, b]), 'keys')
 const img = (name) => 'data:image/jpeg;base64,' + fs.readFileSync(path.join(__dirname, 'shots', `${name}.jpg`)).toString('base64')
-// Скрін: top і height — яку частину показати (частка висоти 0..1)
 const fig = (name, caption, top = 0, height = 1) => `<figure><div class="crop" style="aspect-ratio:400 / ${800 * height}"><img alt="${caption}" src="${img(name)}" style="top:${-100 * top / height}%"></div><figcaption>${caption}</figcaption></figure>`
 const side = (figs, text) => `<div class="side"><div class="shots">${figs}</div><div class="text">${text}</div></div>`
 const row = (...figs) => `<div class="row">${figs.join('')}</div>`
 const files = (s) => `<p class="files"><b>Де це лежить:</b> ${s}</p>`
 const f = (s) => `<code>${s}</code>`
 
-// ===== Приклади з партії на скрінах =====
 const TAG = { '+': '+ плюс', '-': '− мінус', '0': '0 нейтральна', '!': '! тяжкий мінус' }
 const label = (c) => (c === 'Здоровя' ? 'Здоровʼя' : c)
 const olya = game.cards['Оля']
@@ -52,7 +46,6 @@ const verdictRow = (title, names) => {
     const list = (l) => l.map(m => `${esc(m.what)} (${m.who})`).join(', ') || 'нічого'
     return [title, names.join(' і '), v.allies ? [...(v.matches.length ? [list(v.matches)] : []), 'люди ззовні'].join(', ') : list(v.matches), list(v.troubles), CHANCE[v.chance]]
 }
-// Шанс конкретної професії з урахуванням ваги в цій катастрофі
 const kinds = Object.keys(C.DISASTER_KINDS).filter(k => C.DISASTER_KINDS[k].includes(game.disaster))
 const favoured = new Set(kinds.flatMap(k => C.KIND_CARDS[k]))
 const jobs = D.deckFor('Професія', false, false, game.pack)
@@ -626,7 +619,6 @@ ${table([`Файли в ${f('server/test')}`, 'Що перевіряють'], [
 </ul>`],
 ]
 
-// Посилання «розділ N» у тексті мають збігатися зі справжніми номерами
 for (const [n, title] of [[12, 'Катастрофа й бункер'], [13, 'Як роздаються картки'], [24, 'Загроза, звістки й фінал'], [25, 'Здібності']]) {
     if (sections[n - 1][0] !== title) throw new Error(`розділ ${n} тепер «${sections[n - 1][0]}», а в тексті — «${title}»`)
 }

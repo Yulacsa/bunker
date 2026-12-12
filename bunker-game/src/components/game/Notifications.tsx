@@ -2,8 +2,6 @@ import { useT } from '../../i18n'
 
 export type Notification = { id: number; text: string }
 
-// Сповіщення знизу справа — щоб не закривати кнопки в шапці.
-// Контейнер є завжди: екранні читачі озвучують лише зміни вже наявної aria-live області
 export default function Notifications({ items, onClose }: { items: Notification[]; onClose: (id: number) => void }) {
     const t = useT()
     return (

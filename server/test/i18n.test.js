@@ -1,5 +1,3 @@
-// Англійська версія: у кожного тексту є переклад, а гравці англомовної кімнати
-// за цілу гру не отримують жодного українського слова (крім імен, які вони ввели самі)
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const C = require('../cards')
@@ -14,7 +12,6 @@ let url, ioServer
 before(async () => { ({ url, io: ioServer } = await startServer()) })
 after(() => stopServer(ioServer))
 
-// Усі тексти, що можуть потрапити до гравця
 function allTexts() {
     const out = new Set()
     const walk = (v) => {
@@ -27,7 +24,6 @@ function allTexts() {
     const { DISASTERS, BUNKER_AREAS, BUNKER_STAY, BUNKER_SUPPLIES, BUNKER_ROOMS, ABILITY_POOL } = require('../index.js')
     walk([DISASTERS, BUNKER_AREAS, BUNKER_STAY, BUNKER_SUPPLIES, BUNKER_ROOMS])
     for (const list of Object.values(ABILITY_POOL)) for (const a of list) { out.add(a.name); out.add(a.desc); out.add(a.category) }
-    // Тематичні набори
     for (const p of Object.values(require('../packs').PACKS)) walk([p.disasters, p.cards, p.traits, p.threats.map(x => x.text)])
     for (const t of [...out]) if (!CYRILLIC.test(t) || CATEGORY_IDS.has(t)) out.delete(t)
     return [...out]
@@ -73,7 +69,6 @@ test('складені тексти: стаж, вік, конфлікти, «х�
 test('ціла гра в англомовній кімнаті: жодного українського слова гравцям', async () => {
     const got = []
     const ps = []
-    // Хост — з преміумом (є здібності), гравці з різними мовами інтерфейсу
     ps.push(await connect(url, 'tVip', 'i18n-host-tab', { lang: 'en' }))
     for (let i = 1; i < 6; i++) ps.push(await connect(url, `t${700 + i}`, `i18n-tab-${i}`, { lang: i % 2 ? 'en' : 'uk' }))
     for (const s of ps) s.onAny((event, data) => got.push({ event, data }))
@@ -87,7 +82,6 @@ test('ціла гра в англомовній кімнаті: жодного �
     for (const s of ps) s.emit('GET_GAME_STATE', { roomCode: code })
     await wait(150)
 
-    // Здібності можуть зупинити гру на рішення гравця (вето, перенаправлення, нічия) — відповідаємо одразу
     let players = null
     for (const s of ps) {
         s.on('REVOTE_AVAILABLE', () => s.emit('DECLINE_REVOTE', { roomCode: code }))
@@ -96,7 +90,6 @@ test('ціла гра в англомовній кімнаті: жодного �
         s.on('ROUND_RESULT', (r) => { players = r.players })
     }
 
-    // Грамо, поки гра не закінчиться: щораунду всі голосують проти першого живого (він — проти другого)
     const cats = ['Вік', 'Хобі', 'Багаж', 'Знання', 'Факт', 'Фобія', 'Здоровя']
     const gameOver = () => got.some(g => g.event === 'ROUND_RESULT' && g.data?.gameOver)
     for (let round = 0; round < 12 && !gameOver(); round++) {
@@ -139,27 +132,23 @@ test('помилки — мовою гравця, а не кімнати', async
     assert.equal((await e2).message, 'Кімнату не знайдено')
 })
 
-// Сайт: кожен t('…') має переклад у bunker-game/src/i18n/en.json
 test('сайт: у кожного тексту інтерфейсу є англійський переклад', () => {
     const fs = require('fs'), path = require('path')
     const src = path.join(__dirname, '..', '..', 'bunker-game', 'src')
-    if (!fs.existsSync(src)) return // сервер без клієнта (на хостингу) — пропускаємо
+    if (!fs.existsSync(src)) return
     const dict = JSON.parse(fs.readFileSync(path.join(src, 'i18n', 'en.json'), 'utf8'))
     const files = []
     ;(function walk(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.tsx?$/.test(f)) files.push(p) } })(src)
     const missingKeys = new Set()
-    // Юридичні тексти (src/legal) — свідомо лише українською: чинна версія одна
     for (const f of files.filter(p => !p.includes(path.join('src', 'legal')))) {
         const code = fs.readFileSync(f, 'utf8')
         let m
-        // t('…') / tNow('…') і рядки в даних, що показуються через t(): label/hint/title/example, рядки правил
         const patterns = [/\bt(?:Now)?\(\s*'((?:[^'\\]|\\.)*)'/g, /\b(?:label|hint|title|example):\s*'((?:[^'\\]|\\.)*)'/g]
         for (const re of patterns) while ((m = re.exec(code))) if (CYRILLIC.test(m[1]) && dict[m[1]] === undefined) missingKeys.add(m[1])
         const sections = /lines:\s*\[([\s\S]*?)\]/g
         while ((m = sections.exec(code))) { const q = /'((?:[^'\\]|\\.)*)'/g; let k; while ((k = q.exec(m[1]))) if (dict[k[1]] === undefined) missingKeys.add(k[1]) }
     }
     assert.deepEqual([...missingKeys], [], 'додай переклад у bunker-game/src/i18n/en.json')
-    // Плейсхолдери {n} у перекладі ті самі, що в оригіналі
     for (const [uk, en] of Object.entries(dict)) {
         const vars = (s) => (s.match(/\{\w+\}/g) || []).sort().join()
         assert.equal(vars(en), vars(uk), `інші {змінні} у перекладі: ${uk}`)

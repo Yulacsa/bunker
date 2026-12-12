@@ -5,7 +5,6 @@ import type { RevealedCards } from '../../game/data'
 import { useT } from '../../i18n'
 import type { TFunction } from '../../i18n'
 
-// Що надсилаємо на сервер при застосуванні
 export type AbilityUse = { targetId?: string; target2Id?: string; category?: CardCategory }
 
 type Step = 'idle' | 'viewing' | 'select_player' | 'select_category' | 'select_two_p1' | 'select_two_p2'
@@ -21,8 +20,6 @@ type Props = {
 
 const hint = { fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text2)', marginBottom: '10px' } as const
 
-// Панель здібності: подивитись → обрати ціль (гравця / двох / категорію) → підтвердити.
-// Стан вибору живе тут; GamePage скидає його, змінюючи key (новий раунд або відповідь сервера)
 export default function AbilityPanel({ ability, players, myId, revealedCards, myRevealedThisRound, onUse }: Props) {
     const [step, setStep] = useState<Step>('idle')
     const [target1, setTarget1] = useState('')
@@ -30,7 +27,6 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
     const [confirm, setConfirm] = useState<(AbilityUse & { label: string }) | null>(null)
     const t = useT()
 
-    // Кого можна обрати: лише тих, на кому здібність справді спрацює (як перевіряє сервер)
     const closed = (id: string, cat: string) => !revealedCards[id]?.[cat as CardCategory]
     function canTarget(id: string): boolean {
         if (!ability) return false
@@ -43,7 +39,6 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
     }
     const others = Object.values(players).filter(p => p.alive && p.id !== myId)
     const eligibleCount = others.filter(p => canTarget(p.id)).length
-    // Чому здібність зараз не застосувати (порожньо — можна)
     function blockedReason(): string {
         if (!ability || ability.timing !== 'game') return ''
         if (ability.reassignCat && !closed(myId, ability.reassignCat)) return t('Твоя картка вже відкрита — застосувати не вийде')
@@ -71,7 +66,6 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
         )
     }
 
-    // Перший крок після «Застосувати» — залежить від типу цілі
     function start() {
         if (!ability) return
         if (ability.target === 'none') onUse({})
@@ -155,7 +149,6 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
     }
 
     if (step === 'select_category') {
-        // Обмін однієї картки — лише категорії, закриті і в мене, і в обраного гравця
         const cats = ability.id === 'chain_reveal' ? myRevealedThisRound : CATEGORIES.filter(cat => closed(myId, cat) && (!target1 || closed(target1, cat)))
         return wrap(
             <div>
@@ -171,7 +164,6 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
         )
     }
 
-    // Вибір гравця (одного, першого або другого з двох)
     const available = Object.values(players).filter(p => {
         if (!p.alive || p.id === myId) return false
         if (step === 'select_two_p2' && p.id === target1) return false
@@ -204,7 +196,6 @@ export default function AbilityPanel({ ability, players, myId, revealedCards, my
     )
 }
 
-// Коротко: на кого діє і коли (пояснення для новачків)
 function targetHint(ability: AbilityCard, t: TFunction): string {
     if (ability.timing === 'post_elimination') return t('Спрацює автоматично, якщо тебе виключать голосуванням')
     switch (ability.target) {

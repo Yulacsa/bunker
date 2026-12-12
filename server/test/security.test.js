@@ -1,4 +1,3 @@
-// Безпека: авторизація, криві повідомлення, ліміти, HTTP
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { startServer, stopServer, connect, closeAll, once, wait, createRoom } = require('./helpers')

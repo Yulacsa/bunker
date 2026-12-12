@@ -17,11 +17,9 @@ type Props = {
     onLeave: () => void
     onKick: () => void
     onRules: () => void
-    // Лише в режимі здібностей
     abilityStats: AbilityStats | null
 }
 
-// Шапка гри: цифри партії й меню «⋯» з рідкісними діями
 export default function GameHeader(props: Props) {
     const { phase, amAlive, amHost } = props
     const [menuOpen, setMenuOpen] = useState(false)
@@ -58,7 +56,6 @@ export default function GameHeader(props: Props) {
                     </span>
                 )}
                 <RulesButton onClick={props.onRules} />
-                {/* Рідкісні дії — в меню, щоб не натиснути випадково поруч із «Готовий» */}
                 <div className="more-menu">
                     <button
                         className="btn sm grey"

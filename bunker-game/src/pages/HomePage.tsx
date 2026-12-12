@@ -19,14 +19,13 @@ import { useT, useDocumentLang } from '../i18n'
 import { SUPPORT_URL } from '../lib/links'
 
 const MAX_NAME_LENGTH = 20
-const FREE_MAX = 8 // як FREE_MAX_PLAYERS на сервері
-const VIP_MAX = 30 // як VIP_MAX_PLAYERS на сервері
+const FREE_MAX = 8
+const VIP_MAX = 30
 
 export default function HomePage() {
     const [email, setEmail] = useState('')
     const [isVip, setIsVip] = useState(false)
     const [price, setPrice] = useState<Price | null>(null)
-    // Поле імені щоразу порожнє — гравець вводить імʼя для цієї гри
     const [playerName, setLocalName] = useState('')
     const gender = useGameStore(s => s.gender)
     const navigate = useNavigate()
@@ -35,7 +34,6 @@ export default function HomePage() {
     const [errorMsg, setErrorMsg] = useState('')
     const [showJoin, setShowJoin] = useState(false)
     const [joinCode, setJoinCode] = useState('')
-    // Статус оплати беремо прямо з URL (?payment=success|cancel)
     const paymentParam = searchParams.get('payment')
     const paymentStatus = paymentParam === 'success' || paymentParam === 'cancel' ? paymentParam : null
     const [buyLoading, setBuyLoading] = useState(false)
@@ -51,7 +49,6 @@ export default function HomePage() {
                 navigate('/')
                 return
             }
-            // Головна — для акаунтів. Гість може лише зайти в готову кімнату
             if (session.isGuest) {
                 navigate('/join', { replace: true })
                 return
@@ -61,7 +58,6 @@ export default function HomePage() {
         })
     }, [navigate])
 
-    // Після оплати банк повідомляє сервер не миттєво — перевіряємо статус кожні 3 с до хвилини
     useEffect(() => {
         if (paymentStatus !== 'success' || isVip) return
         let attempts = 0
@@ -86,10 +82,6 @@ export default function HomePage() {
             setBuyLoading(false)
         }
     }
-
-
-
-
 
     return (
         <div className="screen" style={{ position: 'relative', overflow: 'hidden' }}>
@@ -194,7 +186,6 @@ export default function HomePage() {
                                             return
                                         }
 
-                                        // Чи існує кімната, перевіряє сервер у лобі (JOIN_ERROR)
                                         setPlayerName(playerName.trim())
                                         setRoomCode(code)
                                         setIsHost(false)
@@ -204,22 +195,18 @@ export default function HomePage() {
                             </div>
                         )}
 
-
-
                         <input type="button" value={t('СТВОРИТИ КІМНАТУ')} className='create_room' onClick={() => {
                             if (playerName.trim() === '') {
                                 setErrorMsg(t('Введи імʼя!'))
                                 return
                             }
 
-                            // Код кімнати згенерує сервер (ROOM_CREATED у лобі)
                             setPlayerName(playerName.trim())
                             setIsHost(true)
                             setRoomCode('')
                             navigate('/lobby')
                         }} />
 
-                        {/* Грати з незнайомими: список відкритих кімнат */}
                         {showPublic ? (
                             <PublicRooms
                                 onClose={() => setShowPublic(false)}
@@ -245,7 +232,6 @@ export default function HomePage() {
                     </button>
                     {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
-                    {/* Преміум — під кнопками гри, щоб не відволікати новачків від головного */}
                     {isVip ? (
                         <div style={{ background: 'rgba(200,168,75,0.07)', border: '1px solid var(--accent)', borderRadius: '4px', padding: '10px 14px', margin: '16px 0', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--accent)' }}>
                             {t('★ ПРЕМІУМ активний: кімнати до {n} гравців і режим здібностей', { n: VIP_MAX })}

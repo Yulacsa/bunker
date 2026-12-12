@@ -1,4 +1,3 @@
-// Перезапуск сервера не обриває гру; вихід гравців завершує гру; фінал після оновлення сторінки
 const { test, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { fork } = require('child_process')
@@ -10,7 +9,6 @@ const { connect, closeAll, once, wait, createRoom } = require('./helpers')
 const roomsFile = path.join(os.tmpdir(), `bunker-persist-${process.pid}.json`)
 let child = null
 
-// Сервер в окремому процесі — щоб його можна було «вбити» і запустити знову
 function startChild() {
     return new Promise((resolve, reject) => {
         child = fork(path.join(__dirname, 'server-child.js'), { env: { ...process.env, ROOMS_FILE: roomsFile }, silent: true })
@@ -44,7 +42,7 @@ test('гра переживає перезапуск сервера, вихід 
     const before = once(ps[1], 'GAME_STARTED')
     ps[1].emit('GET_GAME_STATE', { roomCode: code })
     const cardsBefore = (await before).myCards
-    await wait(800) // запис у файл відкладений на 0,5 с
+    await wait(800)
     assert.ok(fs.existsSync(roomsFile))
     closeAll()
     await stopChild()
@@ -58,7 +56,6 @@ test('гра переживає перезапуск сервера, вихід 
     for (const i of [0, 2, 3]) back[i].emit('GET_GAME_STATE', { roomCode: code })
     await wait(150)
 
-    // 4 гравці → вижити мають 2. Двоє виходять — гра закінчується сама
     let final = null
     back[0].on('ROUND_RESULT', r => { if (r.gameOver) final = r })
     back[3].emit('LEAVE_ROOM', { roomCode: code }); await wait(100)
@@ -66,7 +63,6 @@ test('гра переживає перезапуск сервера, вихід 
     back[2].emit('LEAVE_ROOM', { roomCode: code }); await wait(150)
     assert.equal(final?.survivors.length, 2)
 
-    // Оновлення сторінки на фіналі — результат на місці
     const refreshed = once(back[1], 'GAME_STARTED')
     back[1].emit('GET_GAME_STATE', { roomCode: code })
     assert.equal((await refreshed).finalResult?.survivors.length, 2)

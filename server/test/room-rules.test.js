@@ -1,4 +1,3 @@
-// Вихід творця, картки всіх перед голосуванням, таємні голоси, чат публічної кімнати, «прибрати гравця»
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { startServer, stopServer, connect, once, wait, createRoom, makeGame, readyUp, castVotes } = require('./helpers')

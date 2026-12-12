@@ -3,7 +3,6 @@ import { LEGAL_TITLES } from '../legal/documents'
 import type { LegalDocId } from '../legal/documents'
 import { useT } from '../i18n'
 
-// Посилання на оферту, конфіденційність, повернення й контакти — внизу сторінок і біля оплати
 export default function LegalLinks() {
     const t = useT()
     return (
@@ -13,7 +12,6 @@ export default function LegalLinks() {
     )
 }
 
-// Під кнопкою оплати: що людина погоджується з умовами
 export function PaymentTerms() {
     const t = useT()
     return (

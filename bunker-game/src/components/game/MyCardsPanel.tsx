@@ -24,7 +24,6 @@ type MyCardProps = {
     onSelect: () => void
 }
 
-// Одна моя картка. ⓘ лежить поруч із кнопкою картки, а не в ній: кнопка в кнопці не працює
 function MyCard({ category, value, isOpen, canRevealMore, isBlockedReveal, onSelect }: MyCardProps) {
     const [hintOpen, setHintOpen] = useState(false)
     const hint = useCardHint(value)
@@ -32,7 +31,6 @@ function MyCard({ category, value, isOpen, canRevealMore, isBlockedReveal, onSel
     const canClick = !isOpen && canRevealMore
     return (
         <div className="my-card-wrap">
-            {/* Справжня кнопка: працює з клавіатури й екранним читачем */}
             <button
                 type="button"
                 className={`my-card-item cat-colored ${isOpen ? 'open' : ''}`}
@@ -53,7 +51,6 @@ function MyCard({ category, value, isOpen, canRevealMore, isBlockedReveal, onSel
     )
 }
 
-// «Мої картки»: обрати закриту картку → підтвердити → вона відкривається всім
 export default function MyCardsPanel({ myCards, myRevealed, canRevealMore, isBlockedReveal, revealsThisRound, maxRevealsThisRound, onReveal }: Props) {
     const [selected, setSelected] = useState<CardCategory | null>(null)
     const t = useT()

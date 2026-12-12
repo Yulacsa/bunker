@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react'
 import socket from '../lib/socket'
 
-// Чат публічної кімнати. Викликати на сторінці ДО ефекту, що просить стан у сервера:
-// історія приходить разом зі станом, і слухач уже має бути на місці
 export type ChatMessage = { id: string; playerId: string; name: string; text: string }
 
-const HISTORY = 100 // як на сервері (chat.js)
+const HISTORY = 100
 
 export function useChat() {
     const [messages, setMessages] = useState<ChatMessage[]>([])

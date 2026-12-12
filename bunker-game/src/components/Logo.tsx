@@ -1,7 +1,6 @@
 import { useGameStore } from '../store/gameStore'
 import { useT } from '../i18n'
 
-// Логотип: броньовані двері + назва мовою інтерфейсу. Файли створює branding/build.cjs
 export default function Logo({ small = false }: { small?: boolean }) {
     const lang = useGameStore(s => s.lang)
     const t = useT()

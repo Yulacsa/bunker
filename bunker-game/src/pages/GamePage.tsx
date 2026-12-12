@@ -34,8 +34,6 @@ import type { RoomClosedInfo } from '../lib/roomClosed'
 import TieDecisionPanel from '../components/game/TieDecisionPanel'
 import { useT, tNow, useDocumentLang } from '../i18n'
 
-
-// Скільки карток гравців у ряд, щоб останній ряд був якомога повніший: 8 гравців — 4 + 4, а не 5 + 3
 function bestColumns(count: number, max: number): number {
     if (count <= max) return Math.max(count, 2)
     const empty = (cols: number) => (cols - count % cols) % cols
@@ -47,8 +45,6 @@ const tableColumns = (count: number) => ({ '--cols-m': bestColumns(count, 4), '-
 
 type Confirm = 'surrender' | 'leave' | 'newLobby' | 'kick' | null
 
-// Що з відповіді сервера (ROUND_RESULT) показує оверлей результату раунду
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const toRoundResult = (r: any): RoundResult => ({
     tie: r.tie, tieDecision: r.tieDecision, tiedNames: r.tiedNames,
     eliminatedName: r.eliminatedName, eliminatedCards: r.eliminatedCards,
@@ -59,7 +55,6 @@ const toRoundResult = (r: any): RoundResult => ({
     eliminatedAbility: r.eliminatedAbility,
 })
 
-// Екран гри. Тут — стан партії і звʼязок із сервером; як це виглядає — у components/game/*
 export default function GamePage() {
     const navigate = useNavigate()
     const t = useT()
@@ -69,7 +64,6 @@ export default function GamePage() {
     const bunker = useGameStore(s => s.bunker)
     const myId = useGameStore(s => s.myId)
     const notifIdRef = useRef(0)
-    // Мої позначки про гравців — лише в цьому браузері
     const { marks, setMark } = useMarks(roomCode)
 
     const chat = useChat()
@@ -84,35 +78,27 @@ export default function GamePage() {
     const [phase, setPhase] = useState<GamePhase>('game')
     const [disconnected, setDisconnected] = useState(false)
 
-    // Відкриття карт
     const [revealsThisRound, setRevealsThisRound] = useState(0)
     const [myRevealedThisRound, setMyRevealedThisRound] = useState<CardCategory[]>([])
     const [isBlockedReveal, setIsBlockedReveal] = useState(false)
     const [justRevealed, setJustRevealed] = useState<JustRevealed>(null)
 
-    // Здібності
     const [myAbility, setMyAbility] = useState<AbilityCard | null>(null)
     const [abilitiesEnabled, setAbilitiesEnabled] = useState(false)
     const [abilityStats, setAbilityStats] = useState<AbilityStats | null>(null)
 
-    // Опис катастрофи, підказка про загрозу (посеред гри) і сама загроза (перед останнім раундом)
     const [disasterDesc, setDisasterDesc] = useState('')
-    // Шапку (опис катастрофи й бункер) на телефоні можна згорнути — тоді картки гравців ближче. Вибір памʼятаємо
     const [topCollapsed, setTopCollapsed] = useState(() => localStorage.getItem('bunker.topCollapsed') === '1')
     const toggleTop = () => setTopCollapsed(v => { localStorage.setItem('bunker.topCollapsed', v ? '0' : '1'); return !v })
     const [threatSign, setThreatSign] = useState('')
     const [threat, setThreat] = useState<Threat | null>(null)
-    // Пояснення незрозумілих карток (кнопка ⓘ)
     const [hints, setHints] = useState<Record<string, string>>({})
-    // Звістки ззовні (правда чи ні — дізнаються в кінці)
     const [outsideNews, setOutsideNews] = useState<string[]>([])
     const [peekResult, setPeekResult] = useState<{ targetName: string; values: Record<string, string> } | null>(null)
-    // Підглянуті картки інших: лишаються на їхніх картках до кінця гри, бачу лише я
     const [peeked, setPeeked] = useState<RevealedCards>({})
     const [redirectChoices, setRedirectChoices] = useState<{ id: string; name: string }[]>([])
     const [revoteAvailable, setRevoteAvailable] = useState(false)
 
-    // Голосування
     const [ready, setReady] = useState<ReadyStatus | null>(null)
     const [myVote, setMyVote] = useState('')
     const [selectedVoteTarget, setSelectedVoteTarget] = useState('')
@@ -120,19 +106,16 @@ export default function GamePage() {
     const [voteBlocked, setVoteBlocked] = useState(false)
     const [tiedCandidates, setTiedCandidates] = useState<string[]>([])
 
-    // Оверлеї й сповіщення
     const [roundResult, setRoundResult] = useState<RoundResult | null>(null)
     const [confirm, setConfirm] = useState<Confirm>(null)
     const [notifications, setNotifications] = useState<Notification[]>([])
     const [tieDecision, setTieDecision] = useState<TieDecision | null>(null)
     const [showRules, setShowRules] = useState(false)
-    // Міняється на кожен новий стан від сервера — скидає внутрішній стан панелей (вибір картки, здібності)
     const [panelsKey, setPanelsKey] = useState(0)
 
     useEffect(() => {
         if (!useGameStore.getState().roomCode) { navigate('/home'); return }
 
-        // Сповіщення зникають самі за 8 секунд (або раніше по ✕)
         const pushNotif = (text: string) => {
             const id = ++notifIdRef.current
             setNotifications(prev => [...prev, { id, text }])
@@ -140,7 +123,6 @@ export default function GamePage() {
         }
         let highlightTimer: ReturnType<typeof setTimeout> | undefined
 
-        // Повний стан від сервера — і при першому вході, і після оновлення сторінки / розриву
         socket.on('GAME_STARTED', (s) => {
             setLoaded(true)
             setIsPublic(!!s.isPublic)
@@ -174,9 +156,7 @@ export default function GamePage() {
             setPanelsKey(k => k + 1)
             if (s.disaster) useGameStore.getState().setDisaster(s.disaster)
             if (s.bunker) useGameStore.getState().setBunker(s.bunker)
-            // Оновили сторінку, поки висів результат раунду — показуємо його знову
             if (s.lastRoundResult && !s.finalResult) setRoundResult(toRoundResult(s.lastRoundResult))
-            // Гра вже закінчилась (наприклад, оновили сторінку на фінальному екрані)
             if (s.finalResult) {
                 setRoundResult({
                     tie: false, gameOver: true,
@@ -192,7 +172,6 @@ export default function GamePage() {
             }
         })
 
-        // При кожному (пере)підключенні просимо стан гри — сервер поверне наші карти
         const requestState = () => {
             setDisconnected(false)
             socket.emit('GET_GAME_STATE', { roomCode: useGameStore.getState().roomCode })
@@ -200,10 +179,8 @@ export default function GamePage() {
         socket.on('connect', requestState)
         socket.on('disconnect', () => setDisconnected(true))
 
-        // Сервер відхилив дію — показуємо чому
         socket.on('ACTION_ERROR', ({ message }: { message: string }) => pushNotif(`⚠ ${message}`))
 
-        // Справжній стан здібності від сервера (виправляє оптимістичне "використано")
         socket.on('MY_ABILITY_UPDATE', ({ myAbility: ab }: { myAbility: AbilityCard | null }) => {
             setMyAbility(ab)
             setPanelsKey(k => k + 1)
@@ -211,7 +188,6 @@ export default function GamePage() {
 
         socket.on('CARD_REVEALED', ({ playerId, category, value }: { playerId: string; category: CardCategory; value: string }) => {
             setRevealedCards(prev => ({ ...prev, [playerId]: { ...prev[playerId], [category]: value } }))
-            // Коротко підсвічуємо щойно відкриту картку — у грі на 8+ людей інакше не помітно
             setJustRevealed({ playerId, category })
             clearTimeout(highlightTimer)
             highlightTimer = setTimeout(() => setJustRevealed(null), 2500)
@@ -224,7 +200,7 @@ export default function GamePage() {
             setSelectedVoteTarget('')
             setVoteCount(null)
             setTiedCandidates(payload?.tiedCandidates || [])
-            setRoundResult(null) // закриваємо оверлей нічиї, якщо відкритий
+            setRoundResult(null)
             setReady(null)
             getAttention(tNow('⚡ Голосування! — БУНКЕР'))
         })
@@ -238,16 +214,14 @@ export default function GamePage() {
             setPhase('game')
             setMyVote('')
             setSelectedVoteTarget('')
-            // Хтось здався посеред раунду — раунд той самий, відкрите цього раунду лишається
             if (!r.midRound) {
                 setRevealsThisRound(0)
                 setMyRevealedThisRound([])
                 setIsBlockedReveal(false)
                 setVoteBlocked(false)
-                setReady(null) // готовність нового раунду одразу надішле сервер (READY_UPDATE)
+                setReady(null)
             }
-            if (!r.tie) setTiedCandidates([]) // скидаємо при виключенні
-            // Новий результат закриває старі вибори (наприклад, сервер вирішив сам після таймауту)
+            if (!r.tie) setTiedCandidates([])
             setRevoteAvailable(!!r.revoteAvailable)
             setRedirectChoices([])
             setPanelsKey(k => k + 1)
@@ -259,9 +233,7 @@ export default function GamePage() {
             setRoundResult(toRoundResult(r))
         })
 
-        // Нічия: усі обирають, що далі
         socket.on('TIE_DECISION', (d: TieDecision) => {
-            // myChoice сервер шле лише особисто — у спільних оновленнях зберігаємо свій вибір
             setTieDecision(prev => ({ ...d, myChoice: d.myChoice !== undefined ? d.myChoice : prev?.myChoice ?? null }))
             setPhase('game')
         })
@@ -322,7 +294,7 @@ export default function GamePage() {
         })
 
         if (socket.connected) requestState()
-        else socket.connect() // після оновлення сторінки сокет ще не підключений
+        else socket.connect()
 
         return () => {
             clearTimeout(highlightTimer)
@@ -336,7 +308,6 @@ export default function GamePage() {
         }
     }, [navigate])
 
-    // ===== Дії гравця =====
     function leaveGame() {
         socket.emit('LEAVE_ROOM', { roomCode })
         useGameStore.getState().setRoomCode('')
@@ -357,7 +328,6 @@ export default function GamePage() {
 
     function applyAbility(use: AbilityUse) {
         socket.emit('USE_ABILITY', { roomCode, ...use })
-        // Оптимістично: сервер підтвердить або поверне справжній стан (MY_ABILITY_UPDATE)
         setMyAbility(prev => prev ? { ...prev, used: true } : null)
     }
 
@@ -367,7 +337,6 @@ export default function GamePage() {
         setMyAbility(prev => prev ? { ...prev, used: true } : null)
     }
 
-    // ===== Похідні значення =====
     const alivePlayers = Object.values(players).filter(p => p.alive)
     const me = players[myId]
     const amAlive = me?.alive ?? true
@@ -375,24 +344,18 @@ export default function GamePage() {
     const amReady = !!ready?.readyIds.includes(myId)
     const myRevealed = revealedCards[myId] ?? {}
 
-    // Скільки карт можна відкрити цього раунду: закриті карти ÷ виключення, що лишились (1 або 2).
-    // ТА САМА формула на сервері (maxRevealsPerRound у server/index.js) — міняти разом!
     const closedAtRoundStart = CATEGORIES.filter(cat => !myRevealed[cat]).length + revealsThisRound
     const eliminationsLeft = Math.max(1, alivePlayers.length - targetSurvivors)
     const maxRevealsThisRound = Math.min(2, Math.max(1, Math.ceil(closedAtRoundStart / eliminationsLeft)))
     const canRevealMore = revealsThisRound < maxRevealsThisRound && !isBlockedReveal
-    // «Готовий» — лише після відкриття карти (якщо є що відкривати і не заблоковано)
     const hasClosedCards = CATEGORIES.some(cat => !myRevealed[cat])
     const mustRevealFirst = !amReady && revealsThisRound === 0 && hasClosedCards && !isBlockedReveal
 
-    // Голосування — лише коли картку цього раунду відкрили всі
     const waitingOthers = (ready?.waitingIds ?? []).filter(id => id !== myId && players[id]?.alive)
-    // На кого зараз чекає гра: картка, голос або вибір після нічиєї
     const waitingIds = (tieDecision ? tieDecision.waitingIds : phase === 'vote' ? voteCount?.waitingIds : ready?.waitingIds) ?? []
 
     const screenPhase = tieDecision ? 'tie' as const : phase
 
-    // Підказка «що робити зараз» — один конкретний наступний крок для мене
     function getNextStep(): string {
         if (redirectChoices.length > 0) return t('Обери, кого виключити замість тебе — на це 30 секунд')
         if (revoteAvailable && myAbility?.id === 'veto_revote' && !myAbility.used) {
@@ -420,7 +383,6 @@ export default function GamePage() {
         return t('Обговорюйте скільки завгодно. Коли захочеш голосувати — натисни «Готовий».') + readyText
     }
 
-    // Як картку гравця показувати в голосуванні
     function voteModeFor(player: Player): 'target' | 'excluded' | 'none' {
         if (phase !== 'vote' || !player.alive || player.id === myId) return 'none'
         const inNarrowedList = tiedCandidates.length === 0 || tiedCandidates.includes(player.id)
@@ -478,7 +440,6 @@ export default function GamePage() {
                 />
             )}
 
-            {/* Шапка: катастрофа великими літерами, бункер плитками, події гри — окремими блоками */}
             <div className={`top-panel${topCollapsed ? ' collapsed' : ''}`}>
                 {disaster && (
                     <header className="disaster-head">
@@ -488,7 +449,6 @@ export default function GamePage() {
                     </header>
                 )}
                 {bunker && <BunkerInfo bunker={bunker} />}
-                {/* Кнопка видна лише на телефоні */}
                 {(disaster || bunker) && (
                     <button type="button" className="top-panel-toggle" onClick={toggleTop} aria-expanded={!topCollapsed}>
                         {topCollapsed ? t('▾ Показати опис і бункер') : t('▴ Згорнути')}
@@ -644,7 +604,6 @@ export default function GamePage() {
                 />
             )}
 
-            {/* Поверх результату раунду: на рішення лише 30 с */}
             {revoteAvailable && myAbility?.id === 'veto_revote' && !myAbility.used && (
                 <RevoteOverlay
                     key={`revote-${panelsKey}`}

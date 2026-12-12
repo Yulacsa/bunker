@@ -1,7 +1,6 @@
 import type { Bunker } from '../../types'
 import { useT } from '../../i18n'
 
-// Що є в бункері — від цього залежить, чиї навички потрібні. Кожен факт — окрема плитка
 export default function BunkerInfo({ bunker }: { bunker: Bunker }) {
     const t = useT()
     const tile = (label: string, value: string, wide = false) => (

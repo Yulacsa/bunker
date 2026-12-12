@@ -1,4 +1,3 @@
-// PNG і JPG з SVG через встановлений Chrome. Спершу: node branding/build.cjs
 const { execFileSync } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os')
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const F = path.join(__dirname, 'final'), PUB = path.join(__dirname, '..', 'bunker-game', 'public')
@@ -7,7 +6,6 @@ function render(src, out, w, h) {
   const html = path.join(tmp, 'p.html')
   const body = `<style>*{margin:0}svg{display:block;width:${w}px;height:${h}px}</style>` + fs.readFileSync(path.join(F, src), 'utf8')
   fs.writeFileSync(html, `<!doctype html><meta charset="utf-8">${body}`)
-  // Вікно не менше 600: Chrome не робить вужчих, тож малі розміри — через масштаб
   const k = Math.max(1, Math.ceil(600 / w))
   if (k > 1) fs.writeFileSync(html, `<!doctype html><meta charset="utf-8">${body.replace(`${w}px`, `${w * k}px`).replace(`${h}px`, `${h * k}px`)}`)
   execFileSync(CHROME, ['--headless', '--disable-gpu', '--hide-scrollbars', '--default-background-color=00000000', `--force-device-scale-factor=${1 / k}`, `--user-data-dir=${tmp}/u`, `--window-size=${w * k},${h * k}`, `--screenshot=${out}`, 'file:///' + html.replace(/\\/g, '/')], { stdio: 'ignore' })

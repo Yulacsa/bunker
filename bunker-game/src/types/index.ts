@@ -3,8 +3,8 @@ export type Player = {
     name: string
     alive: boolean
     isHost: boolean
-    isCreator?: boolean // створив(-ла) кімнату: вихід цього гравця закриває її для всіх
-    connected?: boolean // false — гравець тимчасово відключився і може повернутись
+    isCreator?: boolean
+    connected?: boolean
 }
 
 export type AbilityTarget = 'none' | 'player' | 'player_category' | 'two_players'
@@ -24,13 +24,11 @@ export type AbilityCard = {
     reassignCat?: string
 }
 
-// Картка бункера: від неї залежить, які навички гравців корисні
 export type Bunker = {
     area: string
     stay: string
     supplies: string
     rooms: string[]
-    // Особливість бункера (у старих збережених іграх її немає)
     trait?: string
 }
 

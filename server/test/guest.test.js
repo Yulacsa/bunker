@@ -1,4 +1,3 @@
-// Гра без реєстрації: гість заходить у готову кімнату й грає як усі, але не створює кімнат і не має преміуму
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { startServer, stopServer, connect, once, wait, createRoom } = require('./helpers')
@@ -85,7 +84,6 @@ test('перебір кодів: нові гості з тієї самої ме
     }
     for (let n = 0; n < 4; n++) assert.ok((await tryCodes(n)).every(m => m === 'Кімнату не знайдено'))
     assert.ok((await tryCodes(4)).every(m => m.startsWith('Забагато спроб')))
-    // Акаунта в тій самій мережі це не зачіпає
     const account = await connect(url, 't901', 'guest-brute-acc')
     const err = once(account, 'JOIN_ERROR')
     account.emit('JOIN_ROOM', { roomCode: 'ZZZZZ', playerName: 'X' })

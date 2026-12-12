@@ -1,5 +1,3 @@
-// Сцена для скрінів: збирає сайт, запускає окремий сервер гри (порт 3101, база підроблена) і Chrome.
-// Робочий сервер на 3001 і справжній Supabase не зачіпає. Використовують make-shots.cjs і docs/tech/shots.cjs
 const { spawn, execSync } = require('child_process')
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http')
 process.env.ALLOWED_ORIGINS = 'http://localhost:5199'
@@ -51,12 +49,10 @@ async function startStage() {
     const click = async (expr) => { await until(expr); await run(`(${expr}).click()`); await wait(400) }
     const type = async (expr, text) => { await until(expr); await run(`(${expr}).focus()`); await cmd('Input.insertText', { text }); await wait(150) }
     const open = async (p) => { await cmd('Page.navigate', { url: SITE + p }); await wait(600) }
-    // Вхід в акаунт без справжнього Supabase: сесію кладемо в браузер, токен t700 знає підроблена база
     const signIn = async (email = 'player@example.com') => {
         const session = { access_token: 't700', refresh_token: 'r', token_type: 'bearer', expires_in: 360000, expires_at: Math.floor(Date.now() / 1000) + 360000, user: { id: 'p700', email, aud: 'authenticated' } }
         await run(`localStorage.setItem('sb-stub-auth-token', ${JSON.stringify(JSON.stringify(session))})`)
     }
-    // Ціна в підробленій оплаті вигадана — на скрінах її не показуємо
     const hidePrice = () => run(`document.querySelectorAll('button').forEach(b => { if (b.textContent.startsWith('★')) b.textContent = b.textContent.replace(/ (за|for) .*$/, '') })`)
     const close = async () => { ws.close(); proc.kill(); site.close(); await stopServer(io) }
     return { url, rooms, cmd, run, q, until, click, type, open, capture, signIn, hidePrice, close, connect, wait }

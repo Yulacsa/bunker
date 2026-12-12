@@ -1,4 +1,3 @@
-// Публічні кімнати: вмикає лише хост, видно лише лобі з місцями, без 18+, список лише для тих, хто увійшов
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { startServer, stopServer, connect, once, wait, createRoom } = require('./helpers')
@@ -20,7 +19,7 @@ test('публічною кімнату робить лише хост; спис
     guest.emit('JOIN_ROOM', { roomCode: code, playerName: 'Гість' })
     await wait(80)
 
-    guest.emit('SET_ROOM_PUBLIC', { roomCode: code, isPublic: true }) // не хост — ігнор
+    guest.emit('SET_ROOM_PUBLIC', { roomCode: code, isPublic: true })
     await wait(80)
     assert.ok(!(await (await list()).json()).rooms.some(r => r.code === code))
 

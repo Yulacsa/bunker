@@ -1,4 +1,3 @@
-// Схеми для технічного опису (SVG)
 const box = (x, y, w, h, title, lines, fill = '#fff') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${fill}" stroke="#8a6d1c" stroke-width="1.4"/><text x="${x + w / 2}" y="${y + 20}" text-anchor="middle" font-weight="700" font-size="13">${title}</text>${lines.map((l, i) => `<text x="${x + w / 2}" y="${y + 38 + i * 15}" text-anchor="middle" font-size="11" fill="#444">${l}</text>`).join('')}`
 const arrow = (x1, y1, x2, y2, label = '', { both = false, lx = (x1 + x2) / 2, ly = (y1 + y2) / 2 - 6 } = {}) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#333" stroke-width="1.3" marker-end="url(#a)"${both ? ' marker-start="url(#b)"' : ''}/><text x="${lx}" y="${ly}" text-anchor="middle" font-size="11" fill="#222">${label}</text>`
 const route = (d, x, y, label) => `<path d="${d}" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/><text x="${x}" y="${y}" text-anchor="middle" font-size="11" fill="#222">${label}</text>`
@@ -22,11 +21,10 @@ const phases = svg(700, 130,
     arrow(130, 65, 205, 65, 'старт') + arrow(335, 56, 425, 56, 'більшість', { ly: 50 }) + arrow(425, 76, 335, 76, 'новий раунд', { ly: 90 }) + arrow(535, 65, 590, 65, 'кінець') +
     route('M640 90 V118 H70 V90', 355, 113, '«Грати знову»'))
 
-// Обмін повідомленнями між учасниками: [від, до, текст]; від = до — дія на місці
 function sequence(names, X, steps, { boxW = 390, headW = 130 } = {}) {
     let y = 30, out = ''
     for (const [a, b, label, same] of steps) {
-        const w = Math.min(boxW, 2 * X[a] - 10) // не вилазимо за лівий край
+        const w = Math.min(boxW, 2 * X[a] - 10)
         if (!same) y += 25
         out += a === b
             ? `<rect x="${X[a] - w / 2}" y="${y - 13}" width="${w}" height="18" rx="4" fill="#f1efe6"/><text x="${X[a]}" y="${y}" text-anchor="middle" font-size="11" fill="#444">${label}</text>`

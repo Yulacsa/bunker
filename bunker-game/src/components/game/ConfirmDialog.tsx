@@ -1,6 +1,5 @@
 import { useT } from '../../i18n'
 
-// Вікно «Ти впевнена?» — для дій, які не можна скасувати (здатись, вийти, нове лобі)
 type Props = {
     title: string
     text: string

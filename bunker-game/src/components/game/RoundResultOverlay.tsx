@@ -12,14 +12,12 @@ const CHANCE = {
     low: { label: 'низькі', color: 'var(--red2)' },
 } as const
 
-// Заголовок фіналу залежить від шансів команди
 const FINAL = {
     high: { title: 'БУНКЕР ВРЯТОВАНО!', text: 'Команда має все, щоб упоратися із загрозою' },
     medium: { title: 'БУНКЕР ТРИМАЄТЬСЯ', text: 'Шанс є, але буде нелегко' },
     low: { title: 'БУНКЕР НА МЕЖІ', text: 'Проти цієї загрози команді бракує потрібного' },
 } as const
 
-// Кількість голосів видно лише за нічиєї. Хто за кого голосував — таємниця завжди
 function VoteCounts({ items }: { items?: VoteCountEntry[] }) {
     const t = useT()
     if (!items || items.length === 0) return null
@@ -58,7 +56,6 @@ function AbilityEventsList({ items }: { items?: AbilityEvent[] }) {
     )
 }
 
-// Шкала шансів: три поділки — низькі, середні, високі
 function ChanceMeter({ chance }: { chance: keyof typeof CHANCE }) {
     const t = useT()
     const filled = chance === 'high' ? 3 : chance === 'medium' ? 2 : 1
@@ -76,7 +73,6 @@ function ChanceMeter({ chance }: { chance: keyof typeof CHANCE }) {
     )
 }
 
-// Картка у вироку — у кольорі своєї категорії (картки бункера — без кольору)
 function VerdictPill({ line: l }: { line: VerdictLine }) {
     return (
         <span className={`verdict-pill${l.cat ? ' cat-colored' : ''}`} style={l.cat ? catStyle(l.cat) : undefined}>
@@ -89,14 +85,12 @@ type Props = {
     result: RoundResult
     revoteAvailable: boolean
     amHost: boolean
-    // Чат публічної кімнати — щоб обговорити фінал
     chat?: ReactNode
     onClose: () => void
     onPlayAgain: () => void
     onHome: () => void
 }
 
-// Оверлей після голосування: кінець гри / нічия / хто вибуває
 export default function RoundResultOverlay({ result, revoteAvailable, amHost, chat, onClose, onPlayAgain, onHome }: Props) {
     const t = useT()
     const chance = result.threatVerdict?.chance ?? 'medium'
@@ -111,7 +105,6 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, ch
                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text2)', marginBottom: '8px', textAlign: 'center' }}>{t('Вижили:')}</div>
                         <div className="final-survivors">
                             {result.survivors.map(name => {
-                                // Під іменем — професія й здоровʼя: одразу видно, хто ця людина
                                 const player = Object.values(result.allPlayers ?? {}).find(p => p.name === name)
                                 const cards = player ? result.allRevealedCards?.[player.id] : undefined
                                 const shown = (['Професія', 'Здоровя'] as const).filter(cat => cards?.[cat])
@@ -300,7 +293,6 @@ export default function RoundResultOverlay({ result, revoteAvailable, amHost, ch
                                 ))}
                             </div>
                         ) : (
-                            // Гравець може повернутися через «Перевибори» — його карти поки таємні
                             <div style={{ ...line, marginBottom: '12px' }}>{t('Карти відкриються, коли виключення стане остаточним')}</div>
                         )}
                         {result.eliminatedAbility && (

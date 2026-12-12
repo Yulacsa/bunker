@@ -1,4 +1,3 @@
-// Блок голосування: обрати картку гравця вгорі → підтвердити
 import { useT } from '../../i18n'
 type Props = {
     voteBlocked: boolean

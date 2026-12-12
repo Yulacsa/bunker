@@ -7,7 +7,6 @@ const OPTIONS: { value: Gender; label: string; example: string }[] = [
     { value: 'n', label: 'Нейтрально', example: 'Пережив(-ла) катастрофу' },
 ]
 
-// Як писати картки про гравця: «Пережив» / «Пережила» / «Пережив(-ла)»
 export default function GenderPicker({ value, onChange }: { value: Gender; onChange: (g: Gender) => void }) {
     const current = OPTIONS.find(o => o.value === value) ?? OPTIONS[2]
     const t = useT()

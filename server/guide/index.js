@@ -1,5 +1,3 @@
-// Інструкція «Як користуватися» для Telegram: скрін + підпис. Номери ①②③ — ті самі, що на скріні.
-// Змінився вигляд гри — онови скріни: node server/guide/make-shots.cjs uk (і en)
 const path = require('path')
 
 const CAPTIONS = {

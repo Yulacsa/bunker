@@ -3,7 +3,6 @@ import { getPublicRooms } from '../lib/api'
 import type { PublicRoom } from '../lib/api'
 import { useT } from '../i18n'
 
-// «Знайти гру»: відкриті кімнати незнайомих людей. Вхід — як за кодом (сервер перевіряє місця)
 export default function PublicRooms({ onJoin, onClose }: { onJoin: (code: string) => void; onClose: () => void }) {
     const t = useT()
     const [rooms, setRooms] = useState<PublicRoom[] | null>(null)
@@ -15,7 +14,7 @@ export default function PublicRooms({ onJoin, onClose }: { onJoin: (code: string
 
     useEffect(() => {
         const first = setTimeout(load, 0)
-        const timer = setInterval(load, 10000) // список сам оновлюється, поки відкритий
+        const timer = setInterval(load, 10000)
         return () => { clearTimeout(first); clearInterval(timer) }
     }, [load])
 

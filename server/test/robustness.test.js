@@ -1,4 +1,3 @@
-// Дрібниці безпеки й зручності: обробник помилок HTTP, /health, повтор результату раунду після оновлення сторінки
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { startServer, stopServer, connect, once, wait, makeGame, readyUp, castVotes } = require('./helpers')
@@ -26,7 +25,6 @@ test('оновили сторінку, поки висить результат 
     await readyUp(ps, code)
     await castVotes(code, ps.map(s => [s, s === ps[0] ? ps[1] : ps[0]]))
     await wait(200)
-    // «Оновлення сторінки» другого гравця: новий сокет тієї ж вкладки просить стан гри
     const again = await connect(url, 't901', 'game-tab-900-1')
     const state = once(again, 'GAME_STARTED')
     again.emit('GET_GAME_STATE', { roomCode: code })

@@ -1,4 +1,3 @@
-// Збирає технічний опис гри в PDF: node docs/tech/build.cjs (текст — content.cjs, схеми — schemes.cjs, скріни — shots.cjs)
 const { spawn, execFileSync } = require('child_process')
 const fs = require('fs'), os = require('os'), path = require('path')
 const { sections, N } = require('./content.cjs')
@@ -96,7 +95,6 @@ async function print(content) {
 
 (async () => {
     await print(html())
-    // Сторінки розділів шукаємо в готовому PDF і збираємо вдруге — вже з номерами у змісті
     const text = execFileSync('pdftotext', ['-enc', 'UTF-8', '-layout', OUT, '-']).toString('utf8').split('\f')
     const pages = sections.map(([t], i) => text.findIndex((p, n) => n > 0 && p.includes(`${i + 1}. ${t}`)) + 1)
     if (pages.some(p => !p)) throw new Error('не знайдено сторінку розділу: ' + pages)

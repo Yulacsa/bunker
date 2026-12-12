@@ -3,7 +3,6 @@ import { tNow } from '../i18n'
 
 export type RoomClosedInfo = { reason?: 'creator_left' | 'kicked'; name?: string } | undefined
 
-// Кімната закрилась: забуваємо код і пояснюємо на головній, що сталося
 export function rememberRoomClosed(info: RoomClosedInfo) {
     const store = useGameStore.getState()
     store.setRoomCode('')

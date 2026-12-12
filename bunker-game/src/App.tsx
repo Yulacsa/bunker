@@ -1,7 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 
-// Кожна сторінка — окремий файл: браузер вантажить тільки потрібну
 const AuthPage = lazy(() => import('./pages/AuthPage'))
 const HomePage = lazy(() => import('./pages/HomePage'))
 const LobbyPage = lazy(() => import('./pages/LobbyPage'))

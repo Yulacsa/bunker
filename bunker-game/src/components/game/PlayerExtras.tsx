@@ -8,7 +8,6 @@ type Props = {
     onMarkChange: (mark: NoteMark) => void
 }
 
-// Не даємо кліку по кнопках «провалитись» у картку (там вибір для голосування)
 const stop = (e: MouseEvent | KeyboardEvent) => e.stopPropagation()
 
 const smallBtn = {
@@ -16,7 +15,6 @@ const smallBtn = {
     minWidth: '32px', minHeight: '32px', fontSize: '14px', color: 'var(--text2)', padding: '0 6px',
 } as const
 
-// Під іменем гравця: моя позначка, наскільки він(вона) потрібен(-на) у бункері — бачу лише я
 export default function PlayerExtras({ mark, onMarkChange }: Props) {
     const t = useT()
     return (

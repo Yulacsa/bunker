@@ -10,17 +10,15 @@ type Props = {
     messages: ChatMessage[]
     error: string
     canWrite: boolean
-    // У грі чат схований за кнопкою 💬 з лічильником нових, щоб не заступав стіл
     collapsible?: boolean
 }
 
-// Чат публічної кімнати: незнайомі люди не мають спільного дзвінка, тож домовляються тут
 export default function Chat({ roomCode, myId, messages, error, canWrite, collapsible = false }: Props) {
     const t = useT()
     const [text, setText] = useState('')
     const [open, setOpen] = useState(false)
     const [seenId, setSeenId] = useState('')
-    const [muted, setMuted] = useState<string[]>([]) // приховані гравці — лише в мене
+    const [muted, setMuted] = useState<string[]>([])
     const listRef = useRef<HTMLDivElement>(null)
 
     const visible = messages.filter(m => !muted.includes(m.playerId))

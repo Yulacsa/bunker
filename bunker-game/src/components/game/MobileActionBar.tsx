@@ -5,8 +5,8 @@ type Props = {
     phase: ScreenPhase
     amReady: boolean
     mustRevealFirst: boolean
-    paused: boolean // чекаємо рішення виключеного гравця («Перевибори»)
-    waitingOthers: number // скільки інших ще не відкрили картку
+    paused: boolean
+    waitingOthers: number
     ready: ReadyStatus | null
     hasVoted: boolean
     voteBlocked: boolean
@@ -15,12 +15,10 @@ type Props = {
     onConfirmVote: () => void
 }
 
-// Прокрутка до «Мої картки» / блоку голосування
 function scrollToActions() {
     document.getElementById('my-actions')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-// Нижня панель: головна дія завжди під рукою, без гортання сторінки
 export default function MobileActionBar(props: Props) {
     const { phase, amReady, mustRevealFirst, waitingOthers, ready, hasVoted, voteBlocked, selectedName } = props
     const t = useT()

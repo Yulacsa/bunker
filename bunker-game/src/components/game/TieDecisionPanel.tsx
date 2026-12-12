@@ -13,7 +13,6 @@ type Props = {
     onChoose: (choice: TieChoice) => void
 }
 
-// Нічия: всі живі обирають, що робити далі. Вирішує більшість (або найпопулярніше, коли обрали всі)
 export default function TieDecisionPanel({ decision, canChoose, onChoose }: Props) {
     const chosen = Object.values(decision.counts).reduce((a, b) => a + b, 0)
     const t = useT()

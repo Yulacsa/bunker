@@ -1,4 +1,3 @@
-// Хто може звертатися до сервера: наш сайт, а під час розробки — ще й телефон у домашній мережі (вхід за QR-кодом)
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { createOriginCheck } = require('../origins')

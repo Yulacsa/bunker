@@ -1,5 +1,3 @@
-// Telegram-бот: меню, правила, відгук із рейтингом, звернення в підтримку й відповідь адміністраторки.
-// Telegram API підробляємо: записуємо, що бот надіслав
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('fs')
@@ -47,7 +45,7 @@ test('без https-адреси гри бот не шле кнопку (Telegram
 test('відгук: зірочки → текст → адміністраторці приходить оцінка з текстом', async () => {
     const { say, tap, sent } = makeBot()
     await say(BTN.review)
-    await say('просто текст') // ще без оцінки
+    await say('просто текст')
     assert.match(sent(42).at(-1), /натисни на зірочки/)
     await tap('rate:4')
     await say('Дуже весело, але хочу більше карток')
@@ -76,7 +74,6 @@ test('підтримка: звернення → адміністраторці;
     assert.match(ticket, /зависла/)
     assert.match(sent(42).at(-1), /передано/)
 
-    // Адміністраторка відповідає reply на звернення
     await bot.handleUpdate({ message: { message_id: 7, from: { id: ADMIN, first_name: 'Адмін' }, chat: { id: ADMIN }, text: 'Вже виправили, спробуй ще раз', reply_to_message: { text: ticket } } })
     assert.match(sent(42).at(-1), /Відповідь підтримки:\n\nВже виправили/)
     assert.match(sent(ADMIN).at(-1), /Надіслано/)
@@ -137,7 +134,7 @@ test('англійська: вибір мови → меню, правила й 
 
 test('без вибору мова береться з Telegram; кнопки обох мов працюють; /language перепитує', async () => {
     const { say, sent } = makeBot({ user: { language_code: 'de' } })
-    await say(TEXT.uk.btn.rules) // українська кнопка, але мова гравця — англійська
+    await say(TEXT.uk.btn.rules)
     assert.match(sent(42).at(-1), /HOW TO PLAY/)
     await say('/language')
     assert.match(sent(42).at(-1), /Choose your language/)
@@ -182,7 +179,7 @@ test('інструкція гортається в одному повідомл
     await tap('guide:9')
     assert.equal(JSON.parse(calls.at(-1).body.reply_markup).inline_keyboard[0].length, 1, 'на останньому — лише назад')
     const count = calls.length
-    await tap('guide:10') // такого кроку немає: лише відповідь на натискання
+    await tap('guide:10')
     assert.deepEqual(calls.slice(count).map(c => c.method), ['answerCallbackQuery'])
 })
 

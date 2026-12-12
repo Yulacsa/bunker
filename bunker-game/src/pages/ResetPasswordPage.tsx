@@ -9,13 +9,10 @@ const MIN_PASSWORD_LENGTH = 6
 
 type Status = 'checking' | 'ready' | 'invalid' | 'done'
 
-// Supabase кладе помилку в адресу, якщо посилання з листа застаріло або вже використане
 function linkHasError() {
     return /error_code=|error=/.test(window.location.hash + window.location.search)
 }
 
-// Сюди ведуть: посилання з листа "Забули пароль?" і кнопка "Змінити пароль" на головній.
-// В обох випадках у користувача є сесія — без неї пароль змінити не можна
 export default function ResetPasswordPage() {
     const navigate = useNavigate()
     const [status, setStatus] = useState<Status>(() => (linkHasError() ? 'invalid' : 'checking'))
@@ -29,7 +26,6 @@ export default function ResetPasswordPage() {
     useEffect(() => {
         if (linkHasError()) return
 
-        // Supabase сам читає токен з адреси і створює сесію — чекаємо на неї
         const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
             if (session && (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
                 setStatus(prev => (prev === 'checking' ? 'ready' : prev))
@@ -38,7 +34,6 @@ export default function ResetPasswordPage() {
         supabase.auth.getSession().then(({ data }) => {
             if (data.session) setStatus(prev => (prev === 'checking' ? 'ready' : prev))
         })
-        // Сесія так і не зʼявилась — посилання недійсне
         const timer = setTimeout(() => {
             setStatus(prev => (prev === 'checking' ? 'invalid' : prev))
         }, 4000)

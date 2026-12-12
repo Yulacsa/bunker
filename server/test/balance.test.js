@@ -1,4 +1,3 @@
-// Етап 5: баланс здібностей, загроза в бункері, розширення кімнати, приховані id гравців
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { startServer, stopServer, connect, once, wait, createRoom, makeGame, readyUp, castVotes } = require('./helpers')
@@ -91,11 +90,9 @@ test('4 гравці: підказка — після карток 1-го рау
     assert.equal(s.threatSign, null, 'на старті підказки немає')
     const order = []
     ps[1].onAny((event, data) => { if (['THREAT_SIGN', 'OUTSIDE_NEWS', 'THREAT_REVEALED', 'VOTE_STARTED'].includes(event)) order.push([event, data]) })
-    // Набір карток випадковий — опис катастрофи може бути з тематичного набору
     const { PACK_DISASTER_DESCRIPTIONS, PACKS } = require('../packs')
     assert.equal(s.disasterDesc, DISASTER_DESCRIPTIONS[s.disaster] || PACK_DISASTER_DESCRIPTIONS[s.disaster])
 
-    // 4 гравці → виживуть 2, вибути мають 2: загроза — лише у фіналі
     await readyUp(ps, code)
     await castVotes(code, [[ps[0], ps[3]], [ps[1], ps[3]], [ps[2], ps[3]], [ps[3], ps[0]]])
     await wait(100)
@@ -139,7 +136,6 @@ test('8 гравців: підказка посередині, загроза �
     for (let i = 1; i < 8; i++) { ps[i].emit('JOIN_ROOM', { roomCode: code, playerName: `П${i}` }); await wait(30) }
     ps[0].emit('START_GAME', { roomCode: code }); await wait(200)
     const room = rooms.get(code)
-    // Виживуть 3, вибути мають 5
     const state = []
     for (const i of [7, 6, 5]) {
         ps[i].emit('SURRENDER', { roomCode: code }); await wait(80)
@@ -169,7 +165,7 @@ test('Заповнена кімната: хост бачить, хто не зм
     const host = await connect(url, 'tVip', 'full-host-tab')
     const code = await createRoom(host, 'Хост')
     const room = rooms.get(code)
-    room.isVip = false // наче кімнату створили до покупки
+    room.isVip = false
     for (let i = 1; i < 8; i++) {
         const p = await connect(url, `t${150 + i}`, `full-tab-${i}`)
         p.emit('JOIN_ROOM', { roomCode: code, playerName: `Ф${i}` })
